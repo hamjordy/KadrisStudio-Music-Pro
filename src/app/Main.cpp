@@ -1,5 +1,5 @@
 #include <juce_audio_utils/juce_audio_utils.h>
-#include "audio/MultitrackBlockRenderer.h"
+#include "../audio/MultitrackBlockRenderer.h"
 
 #include <algorithm>
 #include <array>
