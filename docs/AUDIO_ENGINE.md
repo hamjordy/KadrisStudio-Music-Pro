@@ -23,7 +23,7 @@ The device layer will prepare processing resources before audio starts and commu
 
 ## Current implementation boundary
 
-The JUCE application initializes audio I/O, exposes the native JUCE device settings panel, and clears the output buffer. Configuration validation has automated unit tests. Playback graph, recording, monitoring, and mixing are not implemented yet.
+The JUCE application initializes audio I/O, exposes the native JUCE device settings panel, and supports single-file audition. The multitrack mixer and block renderer are implemented as a tested processing core; actual clip loading into the callback is still in progress.
 
 
 ## First playback milestone (0.2.0)
@@ -63,3 +63,26 @@ The application callback now invokes MultitrackBlockRenderer after the existing 
 The callback path uses fixed arrays and spans and does not allocate or access files. The render-plan array currently has zero active tracks, so this integration does not yet produce audible multitrack clips. Track sample buffers and immutable render-plan publication still need to be implemented before users can add and play clips. The existing single-file audition path remains separate.
 
 The new block-renderer tests verify cursor continuity, reset, unequal output-channel lengths, silence for an empty plan, and overflow saturation. CI verifies compilation and unit tests; it does not verify physical audio-device behavior or real-time performance under load.
+
+
+## Owned multitrack render plans (milestone 0.6)
+
+`MultitrackRenderPlan` now owns the mono/stereo sample arrays for every clip
+and builds the non-owning `TrackAudioView`/`ClipAudioView` structures used by
+the real-time mixer. Construction and validation happen off the audio thread.
+The plan rejects missing sample data, mismatched stereo channel lengths, and
+non-finite track or clip gains. Once constructed, its sample and view storage
+is immutable and its copy/move operations are disabled so internal view
+pointers cannot be invalidated by moving the plan.
+
+Important lifetime rule: owning the samples solves pointer lifetime inside the
+plan, but not safe publication or destruction while a device callback is
+reading it. The application must keep the plan alive until audio processing is
+stopped or otherwise safely quiesced. Atomic shared ownership is intentionally
+not used in the callback because releasing the final reference could destroy
+large sample buffers on the real-time thread.
+
+Automated tests now exercise owned mono/stereo buffers through the block
+renderer, gain application, timeline alignment, and invalid-plan rejection.
+This milestone prepares real clip playback but does not yet expose track/clip
+editing in the application UI or publish a live plan to the device callback.
