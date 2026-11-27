@@ -9,7 +9,7 @@ void expect(bool condition, const char* message)
 {
     if (!condition)
     {
-        std::cerr << "FAILED: " << message << '\\n';
+        std::cerr << "FAILED: " << message << '\n';
         std::exit(EXIT_FAILURE);
     }
 }
@@ -47,6 +47,6 @@ int main()
     noIo.outputChannels = 0;
     expect(noIo.validate().has_value(), "configuration without I/O should fail validation");
 
-    std::cout << "All AudioDeviceConfig tests passed.\\n";
+    std::cout << "All AudioDeviceConfig tests passed.\n";
     return EXIT_SUCCESS;
 }
