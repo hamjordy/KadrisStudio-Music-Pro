@@ -2,6 +2,7 @@
 
 #include "MultitrackMixer.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
