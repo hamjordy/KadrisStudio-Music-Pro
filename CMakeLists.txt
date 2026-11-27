@@ -65,4 +65,11 @@ if(BUILD_TESTING)
     target_include_directories(TimelineSessionTests PRIVATE src)
     target_compile_features(TimelineSessionTests PRIVATE cxx_std_20)
     add_test(NAME TimelineSessionTests COMMAND TimelineSessionTests)
+
+    add_executable(MultitrackMixerTests
+        tests/MultitrackMixerTests.cpp
+    )
+    target_include_directories(MultitrackMixerTests PRIVATE src)
+    target_compile_features(MultitrackMixerTests PRIVATE cxx_std_20)
+    add_test(NAME MultitrackMixerTests COMMAND MultitrackMixerTests)
 endif()
