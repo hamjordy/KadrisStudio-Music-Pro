@@ -58,4 +58,11 @@ if(BUILD_TESTING)
     target_include_directories(AudioDeviceConfigTests PRIVATE src)
     target_compile_features(AudioDeviceConfigTests PRIVATE cxx_std_20)
     add_test(NAME AudioDeviceConfigTests COMMAND AudioDeviceConfigTests)
+
+    add_executable(TimelineSessionTests
+        tests/TimelineSessionTests.cpp
+    )
+    target_include_directories(TimelineSessionTests PRIVATE src)
+    target_compile_features(TimelineSessionTests PRIVATE cxx_std_20)
+    add_test(NAME TimelineSessionTests COMMAND TimelineSessionTests)
 endif()
