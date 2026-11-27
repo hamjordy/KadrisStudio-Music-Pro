@@ -54,3 +54,12 @@ Implemented behavior:
 - Output buffers are cleared before rendering; no allocation, locks, or file access occur in the renderer.
 
 The renderer only processes sample buffers supplied by its caller. It does not yet load project media, schedule disk streaming, apply fades/pan/automation, or connect the multitrack timeline to the JUCE device callback. Callers must prepare and keep all referenced sample memory alive for the duration of rendering. Unit tests cover offsets, block alignment, summing, mute/solo, mono/stereo handling, and output limiting.
+
+
+## JUCE callback integration (milestone 0.5)
+
+The application callback now invokes MultitrackBlockRenderer after the existing single-file transport. The renderer maintains a sample cursor across audio blocks, renders into preallocated fixed-size scratch buffers, and adds the result to the device output. Oversized callbacks are processed in bounded chunks. Stop resets the multitrack cursor.
+
+The callback path uses fixed arrays and spans and does not allocate or access files. The render-plan array currently has zero active tracks, so this integration does not yet produce audible multitrack clips. Track sample buffers and immutable render-plan publication still need to be implemented before users can add and play clips. The existing single-file audition path remains separate.
+
+The new block-renderer tests verify cursor continuity, reset, unequal output-channel lengths, silence for an empty plan, and overflow saturation. CI verifies compilation and unit tests; it does not verify physical audio-device behavior or real-time performance under load.
