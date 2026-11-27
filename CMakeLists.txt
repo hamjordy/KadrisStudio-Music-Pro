@@ -48,3 +48,14 @@ if(MSVC)
 else()
     target_compile_options(KadrisStudioMusicPro PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(AudioDeviceConfigTests
+        tests/AudioDeviceConfigTests.cpp
+    )
+    target_include_directories(AudioDeviceConfigTests PRIVATE src)
+    target_compile_features(AudioDeviceConfigTests PRIVATE cxx_std_20)
+    add_test(NAME AudioDeviceConfigTests COMMAND AudioDeviceConfigTests)
+endif()
