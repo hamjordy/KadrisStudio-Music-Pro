@@ -8,6 +8,9 @@ public:
     MainComponent()
     {
         setAudioChannels(0, 2);
+        deviceSelector = std::make_unique<juce::AudioDeviceSelectorComponent>(
+            deviceManager, 0, 0, 1, 2, false, false, true, false);
+        addAndMakeVisible(*deviceSelector);
         setSize(1100, 700);
     }
 
@@ -61,7 +64,13 @@ public:
 
     void resized() override
     {
+        auto area = getLocalBounds().reduced(32);
+        area.removeFromTop(132);
+        deviceSelector->setBounds(area.removeFromTop(300));
     }
+
+private:
+    std::unique_ptr<juce::AudioDeviceSelectorComponent> deviceSelector;
 };
 
 class Application final : public juce::JUCEApplication
