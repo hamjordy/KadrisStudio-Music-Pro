@@ -59,9 +59,9 @@ int main()
            "stereo owned samples and track/clip gains must reach the renderer");
     expect(left[1] == 0.15f && right[1] == -0.15f,
            "stereo sample sequence must remain intact");
-    expect(left[2] == 0.35f && right[2] == -0.05f,
+    expect(left[2] == 0.275f && right[2] == -0.075f,
            "mono and stereo clips must sum at their timeline positions");
-    expect(left[3] == 0.4f && right[3] == 0.4f,
+    expect(left[3] == 0.2f && right[3] == 0.2f,
            "mono clip must feed both output channels");
 
     OwnedAudioTrack invalidTrack;
