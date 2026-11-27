@@ -1,0 +1,50 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(KadrisStudioMusicPro
+    VERSION 0.1.0
+    DESCRIPTION "Open-source digital audio workstation"
+    LANGUAGES CXX
+)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+include(FetchContent)
+
+FetchContent_Declare(
+    JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG 8.0.10
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(JUCE)
+
+juce_add_gui_app(KadrisStudioMusicPro
+    PRODUCT_NAME "KadrisStudio Music Pro"
+    COMPANY_NAME "KadrisStudio"
+    BUNDLE_ID "nl.kadrisstudio.musicpro"
+)
+
+target_sources(KadrisStudioMusicPro PRIVATE src/app/Main.cpp)
+
+target_compile_definitions(KadrisStudioMusicPro
+    PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+)
+
+target_link_libraries(KadrisStudioMusicPro
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags
+)
+
+if(MSVC)
+    target_compile_options(KadrisStudioMusicPro PRIVATE /W4 /permissive-)
+else()
+    target_compile_options(KadrisStudioMusicPro PRIVATE -Wall -Wextra -Wpedantic)
+endif()
