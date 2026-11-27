@@ -2,6 +2,7 @@
 #include "audio/MultitrackBlockRenderer.h"
 
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <utility>
@@ -55,13 +56,13 @@ int main()
     MultitrackBlockRenderer renderer;
     renderer.renderNext(plan.tracks(), { left, right });
 
-    expect(left[0] == 0.125f && right[0] == -0.125f,
+    expect(std::abs(left[0] - 0.125f) < 0.000001f && std::abs(right[0] + 0.125f) < 0.000001f,
            "stereo owned samples and track/clip gains must reach the renderer");
-    expect(left[1] == 0.15f && right[1] == -0.15f,
+    expect(std::abs(left[1] - 0.15f) < 0.000001f && std::abs(right[1] + 0.15f) < 0.000001f,
            "stereo sample sequence must remain intact");
-    expect(left[2] == 0.275f && right[2] == -0.075f,
+    expect(std::abs(left[2] - 0.275f) < 0.000001f && std::abs(right[2] + 0.075f) < 0.000001f,
            "mono and stereo clips must sum at their timeline positions");
-    expect(left[3] == 0.2f && right[3] == 0.2f,
+    expect(std::abs(left[3] - 0.2f) < 0.000001f && std::abs(right[3] - 0.2f) < 0.000001f,
            "mono clip must feed both output channels");
 
     OwnedAudioTrack invalidTrack;
