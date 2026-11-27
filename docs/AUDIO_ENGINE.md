@@ -39,3 +39,18 @@ File selection and reader creation happen on the message thread, not in the
 audio callback. The reader source is retained for the transport lifetime and is
 detached before being destroyed. This is a first single-file audition path,
 not yet a multitrack arrangement, recording system, waveform editor, or mixer.
+
+
+## Multitrack render core (milestone 0.4)
+
+`kadris::audio::MultitrackMixer` is a JUCE-independent, allocation-free block renderer. It accepts non-owning views of prepared mono or stereo clip sample buffers and track controls, then sums clips that overlap the requested sample-accurate timeline block.
+
+Implemented behavior:
+- Sample-accurate clip start, source offset, and clip length.
+- Multiple clips and tracks summed into stereo output.
+- Mono sources are duplicated to left and right; stereo sources retain their channels.
+- Track gain, mute, and solo handling (a muted solo track does not silence other tracks).
+- Non-finite input samples are ignored and final output is limited to [-1, 1].
+- Output buffers are cleared before rendering; no allocation, locks, or file access occur in the renderer.
+
+The renderer only processes sample buffers supplied by its caller. It does not yet load project media, schedule disk streaming, apply fades/pan/automation, or connect the multitrack timeline to the JUCE device callback. Callers must prepare and keep all referenced sample memory alive for the duration of rendering. Unit tests cover offsets, block alignment, summing, mute/solo, mono/stereo handling, and output limiting.
