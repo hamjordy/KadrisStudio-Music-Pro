@@ -79,4 +79,11 @@ if(BUILD_TESTING)
     target_include_directories(MultitrackBlockRendererTests PRIVATE src)
     target_compile_features(MultitrackBlockRendererTests PRIVATE cxx_std_20)
     add_test(NAME MultitrackBlockRendererTests COMMAND MultitrackBlockRendererTests)
+
+    add_executable(MultitrackRenderPlanTests
+        tests/MultitrackRenderPlanTests.cpp
+    )
+    target_include_directories(MultitrackRenderPlanTests PRIVATE src)
+    target_compile_features(MultitrackRenderPlanTests PRIVATE cxx_std_20)
+    add_test(NAME MultitrackRenderPlanTests COMMAND MultitrackRenderPlanTests)
 endif()
