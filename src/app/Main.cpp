@@ -1,4 +1,9 @@
 #include <juce_audio_utils/juce_audio_utils.h>
+#include "audio/MultitrackBlockRenderer.h"
+
+#include <algorithm>
+#include <array>
+#include <span>
 
 namespace kadris
 {
@@ -31,6 +36,7 @@ public:
         stopButton.onClick = [this] {
             transportSource.stop();
             transportSource.setPosition(0.0);
+            multitrackRenderer.reset();
         };
 
         setAudioChannels(0, 2);
@@ -56,6 +62,37 @@ public:
     void getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill) override
     {
         transportSource.getNextAudioBlock(bufferToFill);
+
+        if (bufferToFill.buffer == nullptr || bufferToFill.numSamples <= 0)
+            return;
+
+        auto& buffer = *bufferToFill.buffer;
+        if (buffer.getNumChannels() < 2)
+            return;
+
+        auto* outputLeft = buffer.getWritePointer(0, bufferToFill.startSample);
+        auto* outputRight = buffer.getWritePointer(1, bufferToFill.startSample);
+        constexpr auto scratchCapacity = std::size_t { 8192 };
+        std::size_t rendered = 0;
+        const auto totalSamples = static_cast<std::size_t>(bufferToFill.numSamples);
+
+        while (rendered < totalSamples)
+        {
+            const auto chunkSize = std::min(scratchCapacity, totalSamples - rendered);
+            multitrackRenderer.renderNext(
+                std::span<const kadris::audio::TrackAudioView>(trackViews.data(), activeTrackCount),
+                { std::span<float>(scratchLeft.data(), chunkSize),
+                  std::span<float>(scratchRight.data(), chunkSize) });
+
+            for (std::size_t sample = 0; sample < chunkSize; ++sample)
+            {
+                outputLeft[rendered + sample] = std::clamp(
+                    outputLeft[rendered + sample] + scratchLeft[sample], -1.0f, 1.0f);
+                outputRight[rendered + sample] = std::clamp(
+                    outputRight[rendered + sample] + scratchRight[sample], -1.0f, 1.0f);
+            }
+            rendered += chunkSize;
+        }
     }
 
     void releaseResources() override
@@ -146,6 +183,14 @@ private:
                             + juce::String(sampleRate, 0) + " Hz",
                             juce::dontSendNotification);
     }
+
+    // Render-plan views and sample memory must be prepared off the audio thread
+    // and remain unchanged until playback is stopped.
+    std::array<kadris::audio::TrackAudioView, 64> trackViews {};
+    std::size_t activeTrackCount { 0 };
+    std::array<float, 8192> scratchLeft {};
+    std::array<float, 8192> scratchRight {};
+    kadris::audio::MultitrackBlockRenderer multitrackRenderer;
 
     juce::AudioFormatManager formatManager;
     std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
