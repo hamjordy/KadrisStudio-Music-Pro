@@ -16,9 +16,11 @@ public:
         statusLabel.setText("No audio file loaded", juce::dontSendNotification);
         statusLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(205, 207, 220));
 
-        for (auto* component : { static_cast<juce::Component*>(&openButton),
-                                 &playButton, &pauseButton, &stopButton, &statusLabel })
-            addAndMakeVisible(component);
+        addAndMakeVisible(openButton);
+        addAndMakeVisible(playButton);
+        addAndMakeVisible(pauseButton);
+        addAndMakeVisible(stopButton);
+        addAndMakeVisible(statusLabel);
 
         openButton.onClick = [this] { openAudioFile(); };
         playButton.onClick = [this] {
