@@ -72,4 +72,11 @@ if(BUILD_TESTING)
     target_include_directories(MultitrackMixerTests PRIVATE src)
     target_compile_features(MultitrackMixerTests PRIVATE cxx_std_20)
     add_test(NAME MultitrackMixerTests COMMAND MultitrackMixerTests)
+
+    add_executable(MultitrackBlockRendererTests
+        tests/MultitrackBlockRendererTests.cpp
+    )
+    target_include_directories(MultitrackBlockRendererTests PRIVATE src)
+    target_compile_features(MultitrackBlockRendererTests PRIVATE cxx_std_20)
+    add_test(NAME MultitrackBlockRendererTests COMMAND MultitrackBlockRendererTests)
 endif()
