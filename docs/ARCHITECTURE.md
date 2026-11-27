@@ -28,3 +28,14 @@ The audio callback must not perform disk/network I/O, allocate or free memory, a
 - Windows CI configuration.
 
 The callback currently clears its output buffer. This is a safe foundation, not a claim that playback, recording, mixing, or effects are implemented.
+
+
+## Milestone 0.3 — timeline domain model
+
+- Added a sample-accurate session model with audio tracks and clips.
+- Track and clip identifiers are validated for uniqueness.
+- Session validation checks sample rate, tempo, clip length and clip gain.
+- Timeline duration is derived from the latest clip end and saturates safely on integer overflow.
+- Added automated CTest coverage for valid sessions and invalid/edge-case data.
+
+This milestone establishes the data model only. The desktop interface does not yet expose multitrack editing, and the audio callback does not yet mix multiple timeline clips.
