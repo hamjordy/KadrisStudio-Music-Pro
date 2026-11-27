@@ -24,3 +24,18 @@ The device layer will prepare processing resources before audio starts and commu
 ## Current implementation boundary
 
 The JUCE application initializes audio I/O, exposes the native JUCE device settings panel, and clears the output buffer. Configuration validation has automated unit tests. Playback graph, recording, monitoring, and mixing are not implemented yet.
+
+
+## First playback milestone (0.2.0)
+
+The desktop application now supports selecting a local audio file and controlling
+playback with Play, Pause, and Stop. JUCE's format manager registers its basic
+formats (WAV, AIFF, FLAC, and Ogg Vorbis where the bundled JUCE build supports
+them). The selected file is streamed through `AudioFormatReaderSource` and
+`AudioTransportSource`; the device callback pulls the next block from the
+transport instead of outputting silence.
+
+File selection and reader creation happen on the message thread, not in the
+audio callback. The reader source is retained for the transport lifetime and is
+detached before being destroyed. This is a first single-file audition path,
+not yet a multitrack arrangement, recording system, waveform editor, or mixer.
