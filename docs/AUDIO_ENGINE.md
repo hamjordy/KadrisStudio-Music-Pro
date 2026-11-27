@@ -8,7 +8,7 @@ Initial supported sample rates: 44.1, 48, 88.2, 96, 176.4 and 192 kHz.
 
 Initial supported buffer sizes: 32, 64, 128, 256, 512, 1024, 2048 and 4096 samples.
 
-Backends represented by the model: automatic selection, ASIO, WASAPI and DirectSound. Actual backend discovery, device selection, and hardware negotiation are the next implementation milestone; the enum does not claim those drivers are already connected.
+Backends represented by the model: automatic selection, ASIO, WASAPI and DirectSound. The desktop application now embeds JUCE's `AudioDeviceSelectorComponent`, backed by the `AudioAppComponent` device manager. This provides real device-type/device selection and the settings exposed by the active JUCE platform backend, including sample-rate, buffer-size, and channel controls where supported. Availability is platform- and driver-dependent; the configuration enum itself does not force a backend to exist.
 
 ## Real-time callback contract
 
@@ -23,4 +23,4 @@ The device layer will prepare processing resources before audio starts and commu
 
 ## Current implementation boundary
 
-The current JUCE application initializes audio I/O and clears the output buffer. This milestone adds validated configuration data and automated unit tests; it does not yet provide a device-settings panel, playback graph, recording, or mixing.
+The JUCE application initializes audio I/O, exposes the native JUCE device settings panel, and clears the output buffer. Configuration validation has automated unit tests. Playback graph, recording, monitoring, and mixing are not implemented yet.
