@@ -101,3 +101,26 @@ Owned render-plan validation also rejects zero-length clips, source ranges that
 exceed their owned sample arrays, and track/clip gains outside the supported
 0-to-4 range. This is defensive validation, not a substitute for UI-side
 editing constraints.
+
+
+## First playable multitrack import (milestone 0.8)
+
+The desktop application can now import a supported audio file as a new
+arrangement track. Decoding and plan construction happen on the message thread;
+mono and stereo sample data are copied into owned clip buffers. The Play,
+Pause, and Stop controls operate on the multitrack renderer, and imported tracks
+are summed by the existing callback renderer.
+
+Safety boundaries in this first implementation:
+- The decoded project media is capped at 256 MiB.
+- The imported file sample rate must match the active audio-device rate; files
+  at other rates are rejected rather than played at the wrong speed.
+- The device callback is shut down before replacing the immutable render plan,
+  then audio I/O is restarted. This avoids freeing buffers while the callback
+  can still read them, but causes a short audio interruption on each import.
+- Files are currently fully decoded into RAM; streaming long recordings from
+  disk, resampling, visible track lanes, clip editing, and project persistence
+  remain future work.
+
+CI verifies compilation and unit tests. Hardware playback still requires a
+manual test on a Windows machine with an audio device.
