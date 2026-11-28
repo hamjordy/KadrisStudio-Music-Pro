@@ -19,6 +19,8 @@ struct ClipAudioView
     std::uint64_t sourceOffset { 0 };
     std::uint64_t length { 0 };
     float gain { 1.0f };
+    std::uint64_t fadeInSamples { 0 };
+    std::uint64_t fadeOutSamples { 0 };
 };
 
 struct TrackAudioView
@@ -88,11 +90,20 @@ public:
                     const auto rightSample = clip.right != nullptr
                         ? clip.right[sourceIndex] : clip.left[sourceIndex];
                     const auto leftSample = clip.left[sourceIndex];
+                    auto envelope = 1.0f;
+                    if (clip.fadeInSamples > 0 && clipOffset < clip.fadeInSamples)
+                        envelope = std::min(envelope, static_cast<float>(clipOffset)
+                            / static_cast<float>(clip.fadeInSamples));
+                    const auto samplesRemaining = clip.length - clipOffset;
+                    if (clip.fadeOutSamples > 0 && samplesRemaining <= clip.fadeOutSamples)
+                        envelope = std::min(envelope, static_cast<float>(samplesRemaining)
+                            / static_cast<float>(clip.fadeOutSamples));
+                    const auto sampleGain = track.gain * clip.gain * envelope;
 
                     if (std::isfinite(leftSample))
-                        output.left[frame] += leftSample * track.gain * clip.gain;
+                        output.left[frame] += leftSample * sampleGain;
                     if (std::isfinite(rightSample))
-                        output.right[frame] += rightSample * track.gain * clip.gain;
+                        output.right[frame] += rightSample * sampleGain;
                 }
             }
         }
