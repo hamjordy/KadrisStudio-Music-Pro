@@ -93,4 +93,11 @@ if(BUILD_TESTING)
     target_include_directories(WaveformPeaksTests PRIVATE src)
     target_compile_features(WaveformPeaksTests PRIVATE cxx_std_20)
     add_test(NAME WaveformPeaksTests COMMAND WaveformPeaksTests)
+
+    add_executable(ClipEditingTests
+        tests/ClipEditingTests.cpp
+    )
+    target_include_directories(ClipEditingTests PRIVATE src)
+    target_compile_features(ClipEditingTests PRIVATE cxx_std_20)
+    add_test(NAME ClipEditingTests COMMAND ClipEditingTests)
 endif()
