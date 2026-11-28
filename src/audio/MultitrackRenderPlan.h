@@ -46,9 +46,9 @@ public:
     {
         for (const auto& track : ownedTracks_)
         {
-            if (!std::isfinite(track.gain))
+            if (!std::isfinite(track.gain) || track.gain < 0.0f || track.gain > 4.0f)
             {
-                validationError_ = "Track gain must be finite.";
+                validationError_ = "Track gain must be finite and between 0 and 4.";
                 return;
             }
 
@@ -67,9 +67,21 @@ public:
                     validationError_ = "Stereo clip channels must have equal sample counts.";
                     return;
                 }
-                if (!std::isfinite(clip.gain))
+                if (!std::isfinite(clip.gain) || clip.gain < 0.0f || clip.gain > 4.0f)
                 {
-                    validationError_ = "Clip gain must be finite.";
+                    validationError_ = "Clip gain must be finite and between 0 and 4.";
+                    return;
+                }
+                const auto sourceSamples = static_cast<std::uint64_t>(clip.left.size());
+                if (clip.length == 0)
+                {
+                    validationError_ = "Audio clips must have a non-zero timeline length.";
+                    return;
+                }
+                if (clip.sourceOffset > sourceSamples
+                    || clip.length > sourceSamples - clip.sourceOffset)
+                {
+                    validationError_ = "Clip source range exceeds its owned sample data.";
                     return;
                 }
 
