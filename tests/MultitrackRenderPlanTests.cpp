@@ -65,6 +65,24 @@ int main()
     expect(std::abs(left[3] - 0.2f) < 0.000001f && std::abs(right[3] - 0.2f) < 0.000001f,
            "mono clip must feed both output channels");
 
+    OwnedAudioTrack trimmedTrack;
+    OwnedAudioClip trimmedClip;
+    trimmedClip.left = { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f };
+    trimmedClip.sourceOffset = 1;
+    trimmedClip.length = 2;
+    trimmedTrack.clips.push_back(std::move(trimmedClip));
+    std::vector<OwnedAudioTrack> trimmedTracks;
+    trimmedTracks.push_back(std::move(trimmedTrack));
+    const MultitrackRenderPlan trimmedPlan(std::move(trimmedTracks));
+    expect(trimmedPlan.isValid(), "a clip trimmed to a valid source range must validate");
+    std::array<float, 2> trimmedLeft {};
+    std::array<float, 2> trimmedRight {};
+    MultitrackBlockRenderer trimmedRenderer;
+    trimmedRenderer.renderNext(trimmedPlan.tracks(), { trimmedLeft, trimmedRight });
+    expect(std::abs(trimmedLeft[0] - 0.2f) < 0.000001f
+           && std::abs(trimmedLeft[1] - 0.3f) < 0.000001f,
+           "trimmed clips must render only the selected source sample range");
+
     OwnedAudioTrack invalidTrack;
     OwnedAudioClip invalidClip;
     invalidClip.left = { 1.0f, 2.0f };
