@@ -89,7 +89,7 @@ int main()
     MultitrackMixer::render(0, std::span<const TrackAudioView>(&fadedTrack, 1), { left, right });
     expect(near(left[0], 0.0f) && near(left[1], 0.4f),
            "clip fade-in must ramp from silence to full level");
-    expect(near(left[2], 0.8f) && near(left[3], 0.4f),
+    expect(near(left[2], 0.8f) && near(left[3], 0.0f),
            "clip fade-out must ramp to silence at the final sample");
 
     std::cout << "All MultitrackMixer tests passed.\n";
