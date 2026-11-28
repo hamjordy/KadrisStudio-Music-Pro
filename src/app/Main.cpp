@@ -562,7 +562,7 @@ private:
         std::vector<ArrangementView::TrackDisplay> displayTracks;
         displayTracks.reserve(sourceTracks.size());
         std::uint64_t arrangementDuration = 0;
-        const auto* device = deviceManager.getCurrentAudioDevice();
+        auto* device = deviceManager.getCurrentAudioDevice();
         const auto rate = device != nullptr ? device->getCurrentSampleRate() : 48000.0;
         for (std::size_t index = 0; index < sourceTracks.size(); ++index)
         {
