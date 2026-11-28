@@ -183,16 +183,67 @@ private:
             return;
         }
 
-        transportSource.stop();
-        transportSource.setSource(nullptr);
-        readerSource.reset();
+        const auto device = deviceManager.getCurrentAudioDevice();
+        const auto deviceRate = device != nullptr ? device->getCurrentSampleRate() : 0.0;
+        if (deviceRate <= 0.0 || std::abs(reader->sampleRate - deviceRate) > 0.5)
+        {
+            statusLabel.setText("Import requires the file sample rate to match the active device rate",
+                                juce::dontSendNotification);
+            return;
+        }
 
-        const auto sampleRate = reader->sampleRate;
-        readerSource = std::make_unique<juce::AudioFormatReaderSource>(reader.release(), true);
-        transportSource.setSource(readerSource.get(), 0, nullptr, sampleRate);
-        transportSource.setPosition(0.0);
-        statusLabel.setText(file.getFileName() + "  |  "
-                            + juce::String(sampleRate, 0) + " Hz",
+        constexpr std::uint64_t maximumImportBytes = 256ull * 1024ull * 1024ull;
+        const auto channelCount = std::clamp(static_cast<int>(reader->numChannels), 1, 2);
+        const auto frameCount = static_cast<std::uint64_t>(reader->lengthInSamples);
+        const auto bytesPerFrame = static_cast<std::uint64_t>(channelCount * sizeof(float));
+        if (frameCount == 0 || frameCount > maximumImportBytes / bytesPerFrame
+            || frameCount > static_cast<std::uint64_t>(std::numeric_limits<int>::max()))
+        {
+            statusLabel.setText("Audio file is empty or exceeds the 256 MiB import limit",
+                                juce::dontSendNotification);
+            return;
+        }
+
+        juce::AudioBuffer<float> decoded(channelCount, static_cast<int>(frameCount));
+        if (!reader->read(&decoded, 0, static_cast<int>(frameCount), 0, true, channelCount > 1))
+        {
+            statusLabel.setText("Could not decode the selected audio file",
+                                juce::dontSendNotification);
+            return;
+        }
+
+        kadris::audio::OwnedAudioClip clip;
+        clip.left.assign(decoded.getReadPointer(0),
+                         decoded.getReadPointer(0) + static_cast<int>(frameCount));
+        if (channelCount > 1)
+            clip.right.assign(decoded.getReadPointer(1),
+                              decoded.getReadPointer(1) + static_cast<int>(frameCount));
+        clip.length = frameCount;
+
+        kadris::audio::OwnedAudioTrack track;
+        track.clips.push_back(std::move(clip));
+        sourceTracks.push_back(std::move(track));
+
+        auto candidate = std::make_unique<kadris::audio::MultitrackRenderPlan>(sourceTracks);
+        if (!candidate->isValid())
+        {
+            sourceTracks.pop_back();
+            statusLabel.setText("Import rejected: " + juce::String(candidate->validationError()->c_str()),
+                                juce::dontSendNotification);
+            return;
+        }
+
+        // Quiesce the device callback before replacing plan storage. This safe
+        // initial implementation restarts audio I/O on import.
+        multitrackPlaying.store(false, std::memory_order_release);
+        shutdownAudio();
+        renderPlan = std::move(candidate);
+        multitrackRenderer.reset();
+        setAudioChannels(0, 2);
+
+        statusLabel.setText("Track " + juce::String(sourceTracks.size()) + ": "
+                            + file.getFileName() + "  |  "
+                            + juce::String(reader->sampleRate, 0) + " Hz",
                             juce::dontSendNotification);
     }
 
