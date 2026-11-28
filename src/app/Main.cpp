@@ -416,7 +416,7 @@ private:
         std::vector<ArrangementView::TrackDisplay> rows;
         rows.reserve(sourceTracks.size());
         std::uint64_t duration=0;
-        const auto* device=deviceManager.getCurrentAudioDevice();
+        auto* device=deviceManager.getCurrentAudioDevice();
         const auto rate=requestedRate>0.0?requestedRate:(device?device->getCurrentSampleRate():48000.0);
         for(std::size_t ti=0;ti<sourceTracks.size();++ti) {
             ArrangementView::TrackDisplay row; row.name=trackNames[ti];
