@@ -18,7 +18,7 @@ public:
     {
         formatManager.registerBasicFormats();
 
-        openButton.setButtonText("Open audio file");
+        openButton.setButtonText("Import audio track");
         playButton.setButtonText("Play tracks");
         pauseButton.setButtonText("Pause");
         stopButton.setButtonText("Stop");
@@ -159,7 +159,7 @@ private:
     void openAudioFile()
     {
         chooser = std::make_unique<juce::FileChooser>(
-            "Choose an audio file", juce::File{}, "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+            "Import audio as a new track", juce::File{}, "*.wav;*.aif;*.aiff;*.flac;*.ogg");
         auto safeThis = juce::Component::SafePointer<MainComponent>(this);
         chooser->launchAsync(juce::FileBrowserComponent::openMode
                              | juce::FileBrowserComponent::canSelectFiles,
@@ -193,13 +193,20 @@ private:
         }
 
         constexpr std::uint64_t maximumImportBytes = 256ull * 1024ull * 1024ull;
+        std::uint64_t existingBytes = 0;
+        for (const auto& existingTrack : sourceTracks)
+            for (const auto& existingClip : existingTrack.clips)
+                existingBytes += static_cast<std::uint64_t>(
+                    existingClip.left.size() + existingClip.right.size()) * sizeof(float);
+
         const auto channelCount = std::clamp(static_cast<int>(reader->numChannels), 1, 2);
         const auto frameCount = static_cast<std::uint64_t>(reader->lengthInSamples);
         const auto bytesPerFrame = static_cast<std::uint64_t>(channelCount * sizeof(float));
-        if (frameCount == 0 || frameCount > maximumImportBytes / bytesPerFrame
+        if (frameCount == 0 || existingBytes > maximumImportBytes
+            || frameCount > (maximumImportBytes - existingBytes) / bytesPerFrame
             || frameCount > static_cast<std::uint64_t>(std::numeric_limits<int>::max()))
         {
-            statusLabel.setText("Audio file is empty or exceeds the 256 MiB import limit",
+            statusLabel.setText("Audio file is empty or the project exceeds the 256 MiB decoded-media limit",
                                 juce::dontSendNotification);
             return;
         }
