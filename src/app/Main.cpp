@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <atomic>
 #include <array>
+#include <cmath>
 #include <limits>
+#include <utility>
 #include <span>
 #include <vector>
 
@@ -129,7 +131,7 @@ public:
 
         graphics.setColour(juce::Colour::fromRGB(150, 153, 166));
         graphics.setFont(juce::FontOptions(13.0f));
-        graphics.drawText("Foundation build 0.2.0 | Audio file playback",
+        graphics.drawText("Foundation build 0.8.0 | Multitrack audio import",
                           area.removeFromTop(24), juce::Justification::centredLeft);
 
         graphics.setColour(juce::Colour::fromRGB(48, 50, 62));
@@ -276,7 +278,7 @@ class Application final : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "KadrisStudio Music Pro"; }
-    const juce::String getApplicationVersion() override { return "0.2.0"; }
+    const juce::String getApplicationVersion() override { return "0.8.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
 
     void initialise(const juce::String&) override
