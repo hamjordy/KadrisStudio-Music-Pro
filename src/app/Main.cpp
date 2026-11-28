@@ -7,6 +7,7 @@
 #include <atomic>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <utility>
 #include <span>
@@ -23,6 +24,7 @@ public:
         juce::String name;
         std::vector<kadris::timeline::WaveformPeak> peaks;
         std::uint64_t lengthSamples { 0 };
+        std::uint64_t timelineStart { 0 };
     };
 
     void setTracks(std::vector<TrackDisplay> newTracks, std::uint64_t duration,
@@ -33,8 +35,11 @@ public:
         sampleRate = rate;
         selectedTrack = tracks.empty() ? -1 : std::clamp(selectedTrack, 0,
             static_cast<int>(tracks.size()) - 1);
+        dragTrack = -1;
         repaint();
     }
+
+    std::function<void(std::size_t, std::uint64_t)> onClipMoved;
 
     void paint(juce::Graphics& g) override
     {
@@ -90,8 +95,11 @@ public:
                 ? std::max(1, static_cast<int>(static_cast<double>(tracks[index].lengthSamples)
                     / static_cast<double>(durationSamples) * visibleWidth))
                 : 1;
-            auto clip = juce::Rectangle<int>(headerWidth + 2, y + 25,
-                std::min(clipWidth, bounds.getRight() - headerWidth - 4), 27);
+            const auto clipX = headerWidth + static_cast<int>(
+                durationSamples > 0 ? static_cast<double>(tracks[index].timelineStart)
+                    / static_cast<double>(durationSamples) * visibleWidth : 0.0);
+            auto clip = juce::Rectangle<int>(clipX, y + 25,
+                std::max(0, std::min(clipWidth, bounds.getRight() - clipX - 2)), 27);
             g.setColour(juce::Colour::fromRGB(69, 49, 112));
             g.fillRoundedRectangle(clip.toFloat(), 4.0f);
             g.setColour(juce::Colour::fromRGB(177, 145, 255));
@@ -126,16 +134,55 @@ public:
 
     void mouseDown(const juce::MouseEvent& event) override
     {
+        constexpr int headerWidth = 172;
         constexpr int rulerHeight = 30;
         constexpr int laneHeight = 58;
         if (event.y < rulerHeight)
             return;
         const auto index = (event.y - rulerHeight) / laneHeight;
-        if (index >= 0 && index < static_cast<int>(tracks.size()))
-        {
-            selectedTrack = index;
-            repaint();
-        }
+        if (index < 0 || index >= static_cast<int>(tracks.size()))
+            return;
+
+        selectedTrack = index;
+        dragTrack = index;
+        dragOriginX = event.x;
+        dragOriginalStart = tracks[static_cast<std::size_t>(index)].timelineStart;
+        dragPreviewStart = dragOriginalStart;
+        const auto timelineWidth = std::max(1, getWidth() - headerWidth);
+        samplesPerPixel = durationSamples > 0
+            ? static_cast<double>(durationSamples) / timelineWidth : 0.0;
+        draggingClip = event.x >= headerWidth;
+        repaint();
+    }
+
+    void mouseDrag(const juce::MouseEvent& event) override
+    {
+        if (!draggingClip || dragTrack < 0 || samplesPerPixel <= 0.0)
+            return;
+        const auto deltaPixels = event.x - dragOriginX;
+        const auto deltaSamples = static_cast<std::int64_t>(
+            static_cast<double>(deltaPixels) * samplesPerPixel);
+        if (deltaSamples < 0
+            && static_cast<std::uint64_t>(-deltaSamples) > dragOriginalStart)
+            dragPreviewStart = 0;
+        else if (deltaSamples < 0)
+            dragPreviewStart = dragOriginalStart - static_cast<std::uint64_t>(-deltaSamples);
+        else if (static_cast<std::uint64_t>(deltaSamples)
+                 > std::numeric_limits<std::uint64_t>::max() - dragOriginalStart)
+            dragPreviewStart = std::numeric_limits<std::uint64_t>::max();
+        else
+            dragPreviewStart = dragOriginalStart + static_cast<std::uint64_t>(deltaSamples);
+        tracks[static_cast<std::size_t>(dragTrack)].timelineStart = dragPreviewStart;
+        repaint();
+    }
+
+    void mouseUp(const juce::MouseEvent&) override
+    {
+        if (draggingClip && dragTrack >= 0
+            && dragPreviewStart != dragOriginalStart && onClipMoved)
+            onClipMoved(static_cast<std::size_t>(dragTrack), dragPreviewStart);
+        draggingClip = false;
+        dragTrack = -1;
     }
 
 private:
@@ -143,6 +190,12 @@ private:
     std::uint64_t durationSamples { 0 };
     double sampleRate { 48000.0 };
     int selectedTrack { -1 };
+    int dragTrack { -1 };
+    int dragOriginX { 0 };
+    std::uint64_t dragOriginalStart { 0 };
+    std::uint64_t dragPreviewStart { 0 };
+    double samplesPerPixel { 0.0 };
+    bool draggingClip { false };
 };
 
 class MainComponent final : public juce::AudioAppComponent
@@ -165,6 +218,10 @@ public:
         addAndMakeVisible(stopButton);
         addAndMakeVisible(statusLabel);
         addAndMakeVisible(arrangementView);
+        arrangementView.onClipMoved = [this](std::size_t trackIndex, std::uint64_t newStart)
+        {
+            moveAudioClip(trackIndex, newStart);
+        };
 
         openButton.onClick = [this] { openAudioFile(); };
         playButton.onClick = [this] {
@@ -381,6 +438,9 @@ private:
         // Quiesce the device callback before replacing plan storage. This safe
         // initial implementation restarts audio I/O on import.
         multitrackPlaying.store(false, std::memory_order_release);
+        transportSource.stop();
+        transportSource.setSource(nullptr);
+        readerSource.reset();
         shutdownAudio();
         renderPlan = std::move(candidate);
         multitrackRenderer.reset();
@@ -395,6 +455,7 @@ private:
             ArrangementView::TrackDisplay display;
             display.name = trackNames[index];
             display.lengthSamples = sourceClip.length;
+            display.timelineStart = sourceClip.timelineStart;
             display.peaks = kadris::timeline::calculateWaveformPeaks(
                 sourceClip.left, 1200);
             arrangementDuration = std::max(arrangementDuration,
@@ -406,6 +467,49 @@ private:
         statusLabel.setText("Track " + juce::String(sourceTracks.size()) + ": "
                             + file.getFileName() + "  |  "
                             + juce::String(reader->sampleRate, 0) + " Hz",
+                            juce::dontSendNotification);
+    }
+
+    void moveAudioClip(std::size_t trackIndex, std::uint64_t newStart)
+    {
+        if (trackIndex >= sourceTracks.size() || sourceTracks[trackIndex].clips.empty())
+            return;
+
+        sourceTracks[trackIndex].clips.front().timelineStart = newStart;
+        auto candidate = std::make_unique<kadris::audio::MultitrackRenderPlan>(sourceTracks);
+        if (!candidate->isValid())
+        {
+            statusLabel.setText("Clip move rejected: " + juce::String(candidate->validationError()->c_str()),
+                                juce::dontSendNotification);
+            return;
+        }
+
+        multitrackPlaying.store(false, std::memory_order_release);
+        shutdownAudio();
+        renderPlan = std::move(candidate);
+        multitrackRenderer.reset();
+        setAudioChannels(0, 2);
+
+        std::vector<ArrangementView::TrackDisplay> displayTracks;
+        displayTracks.reserve(sourceTracks.size());
+        std::uint64_t arrangementDuration = 0;
+        const auto rate = deviceManager.getCurrentAudioDevice() != nullptr
+            ? deviceManager.getCurrentAudioDevice()->getCurrentSampleRate() : 48000.0;
+        for (std::size_t index = 0; index < sourceTracks.size(); ++index)
+        {
+            const auto& clip = sourceTracks[index].clips.front();
+            ArrangementView::TrackDisplay display;
+            display.name = trackNames[index];
+            display.lengthSamples = clip.length;
+            display.timelineStart = clip.timelineStart;
+            display.peaks = kadris::timeline::calculateWaveformPeaks(clip.left, 1200);
+            const auto end = clip.timelineStart > std::numeric_limits<std::uint64_t>::max() - clip.length
+                ? std::numeric_limits<std::uint64_t>::max() : clip.timelineStart + clip.length;
+            arrangementDuration = std::max(arrangementDuration, end);
+            displayTracks.push_back(std::move(display));
+        }
+        arrangementView.setTracks(std::move(displayTracks), arrangementDuration, rate);
+        statusLabel.setText("Clip moved on track " + juce::String(trackIndex + 1),
                             juce::dontSendNotification);
     }
 
