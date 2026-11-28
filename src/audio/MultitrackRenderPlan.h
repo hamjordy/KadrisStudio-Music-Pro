@@ -1,11 +1,13 @@
 #pragma once
 
 #include "MultitrackMixer.h"
+#include "../timeline/ClipEditing.h"
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <memory>
 #include <span>
 #include <string>
 #include <utility>
@@ -15,10 +17,27 @@ namespace kadris::audio
 {
 // Owning source data for one clip. Populate this structure on a non-audio
 // thread, then move it into an immutable MultitrackRenderPlan.
-struct OwnedAudioClip
+struct SharedAudioSource
 {
     std::vector<float> left;
     std::vector<float> right; // empty means mono
+};
+
+struct OwnedAudioClip
+{
+    std::vector<float> left;
+    std::vector<float> right; // empty means mono; used before sharing
+    std::shared_ptr<const SharedAudioSource> sharedSource;
+
+    [[nodiscard]] const std::vector<float>& leftSamples() const noexcept
+    {
+        return sharedSource != nullptr ? sharedSource->left : left;
+    }
+
+    [[nodiscard]] const std::vector<float>& rightSamples() const noexcept
+    {
+        return sharedSource != nullptr ? sharedSource->right : right;
+    }
     std::uint64_t timelineStart { 0 };
     std::uint64_t sourceOffset { 0 };
     std::uint64_t length { 0 };
@@ -34,6 +53,41 @@ struct OwnedAudioTrack
     bool muted { false };
     bool solo { false };
 };
+
+
+[[nodiscard]] inline std::optional<std::pair<OwnedAudioClip, OwnedAudioClip>>
+splitOwnedAudioClip(OwnedAudioClip& clip, std::uint64_t splitAtTimelineSample)
+{
+    const auto regions = kadris::timeline::splitClipRegion(
+        { clip.timelineStart, clip.sourceOffset, clip.length }, splitAtTimelineSample);
+    if (!regions || clip.leftSamples().empty())
+        return std::nullopt;
+
+    const auto sourceSize = static_cast<std::uint64_t>(clip.leftSamples().size());
+    if ((!clip.rightSamples().empty() && clip.rightSamples().size() != sourceSize)
+        || regions->second.sourceOffset > sourceSize
+        || regions->second.length > sourceSize - regions->second.sourceOffset)
+        return std::nullopt;
+
+    if (clip.sharedSource == nullptr)
+    {
+        auto source = std::make_shared<SharedAudioSource>();
+        source->left = std::move(clip.left);
+        source->right = std::move(clip.right);
+        clip.sharedSource = std::move(source);
+    }
+
+    auto right = clip;
+    clip.timelineStart = regions->first.timelineStart;
+    clip.sourceOffset = regions->first.sourceOffset;
+    clip.length = regions->first.length;
+    clip.fadeOutSamples = 0;
+    right.timelineStart = regions->second.timelineStart;
+    right.sourceOffset = regions->second.sourceOffset;
+    right.length = regions->second.length;
+    right.fadeInSamples = 0;
+    return std::pair<OwnedAudioClip, OwnedAudioClip> { clip, std::move(right) };
+}
 
 // Immutable after construction. The plan owns every sample buffer referenced
 // by its non-owning views, so those views remain valid for the plan's lifetime.
@@ -59,12 +113,14 @@ public:
 
             for (const auto& clip : track.clips)
             {
-                if (clip.left.empty())
+                const auto& leftSamples = clip.leftSamples();
+                const auto& rightSamples = clip.rightSamples();
+                if (leftSamples.empty())
                 {
                     validationError_ = "Audio clips must contain left-channel samples.";
                     return;
                 }
-                if (!clip.right.empty() && clip.right.size() != clip.left.size())
+                if (!rightSamples.empty() && rightSamples.size() != leftSamples.size())
                 {
                     validationError_ = "Stereo clip channels must have equal sample counts.";
                     return;
@@ -74,7 +130,7 @@ public:
                     validationError_ = "Clip gain must be finite and between 0 and 4.";
                     return;
                 }
-                const auto sourceSamples = static_cast<std::uint64_t>(clip.left.size());
+                const auto sourceSamples = static_cast<std::uint64_t>(leftSamples.size());
                 if (clip.length == 0)
                 {
                     validationError_ = "Audio clips must have a non-zero timeline length.";
@@ -88,9 +144,9 @@ public:
                 }
 
                 clipViews.push_back({
-                    clip.left.data(),
-                    clip.right.empty() ? nullptr : clip.right.data(),
-                    clip.left.size(),
+                    leftSamples.data(),
+                    rightSamples.empty() ? nullptr : rightSamples.data(),
+                    leftSamples.size(),
                     clip.timelineStart,
                     clip.sourceOffset,
                     clip.length,
