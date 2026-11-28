@@ -83,6 +83,35 @@ int main()
            && std::abs(trimmedLeft[1] - 0.3f) < 0.000001f,
            "trimmed clips must render only the selected source sample range");
 
+    OwnedAudioClip splitSource;
+    splitSource.left = { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f };
+    splitSource.length = 6;
+    auto splitParts = splitOwnedAudioClip(splitSource, 2);
+    expect(splitParts.has_value(), "valid owned clips must split");
+    expect(splitSource.sharedSource != nullptr && splitSource.left.empty(),
+           "split clips must move samples into shared backing storage");
+    expect(splitParts->first.sharedSource == splitParts->second.sharedSource,
+           "both split segments must reference the same decoded source buffer");
+    expect(splitParts->first.length == 2 && splitParts->second.length == 4
+           && splitParts->second.sourceOffset == 2,
+           "split segments must retain exact timeline and source ranges");
+
+    OwnedAudioTrack splitTrack;
+    splitTrack.clips.push_back(splitParts->first);
+    splitTrack.clips.push_back(splitParts->second);
+    std::vector<OwnedAudioTrack> splitTracks;
+    splitTracks.push_back(std::move(splitTrack));
+    const MultitrackRenderPlan splitPlan(std::move(splitTracks));
+    expect(splitPlan.isValid() && splitPlan.tracks()[0].clips.size() == 2,
+           "render plan must accept multiple clips sharing one source");
+    std::array<float, 6> splitLeft {};
+    std::array<float, 6> splitRight {};
+    MultitrackBlockRenderer splitRenderer;
+    splitRenderer.renderNext(splitPlan.tracks(), { splitLeft, splitRight });
+    for (std::size_t i = 0; i < splitLeft.size(); ++i)
+        expect(std::abs(splitLeft[i] - static_cast<float>(i + 1) * 0.1f) < 0.000001f,
+               "split clips must render the original samples continuously");
+
     OwnedAudioTrack invalidTrack;
     OwnedAudioClip invalidClip;
     invalidClip.left = { 1.0f, 2.0f };
