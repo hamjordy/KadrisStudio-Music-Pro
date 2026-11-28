@@ -86,3 +86,18 @@ Automated tests now exercise owned mono/stereo buffers through the block
 renderer, gain application, timeline alignment, and invalid-plan rejection.
 This milestone prepares real clip playback but does not yet expose track/clip
 editing in the application UI or publish a live plan to the device callback.
+
+
+## Clip fade envelopes (milestone 0.7)
+
+The multitrack mixer now supports sample-accurate linear fade-in and fade-out
+envelopes per clip. Fade lengths are expressed in samples, are evaluated inside
+the render loop without allocation or locks, and combine with track and clip
+gain. A clip can therefore enter and leave the arrangement smoothly rather
+than starting and stopping abruptly. Tests verify the envelope at the first,
+middle, and final samples.
+
+Owned render-plan validation also rejects zero-length clips, source ranges that
+exceed their owned sample arrays, and track/clip gains outside the supported
+0-to-4 range. This is defensive validation, not a substitute for UI-side
+editing constraints.
