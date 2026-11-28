@@ -86,7 +86,6 @@ if(BUILD_TESTING)
     target_include_directories(MultitrackRenderPlanTests PRIVATE src)
     target_compile_features(MultitrackRenderPlanTests PRIVATE cxx_std_20)
     add_test(NAME MultitrackRenderPlanTests COMMAND MultitrackRenderPlanTests)
-endif()
 
     add_executable(WaveformPeaksTests
         tests/WaveformPeaksTests.cpp
@@ -94,3 +93,4 @@ endif()
     target_include_directories(WaveformPeaksTests PRIVATE src)
     target_compile_features(WaveformPeaksTests PRIVATE cxx_std_20)
     add_test(NAME WaveformPeaksTests COMMAND WaveformPeaksTests)
+endif()
