@@ -247,10 +247,11 @@ private:
                             juce::dontSendNotification);
     }
 
-    // Render-plan views and sample memory must be prepared off the audio thread
-    // and remain unchanged until playback is stopped.
-    std::array<kadris::audio::TrackAudioView, 64> trackViews {};
-    std::size_t activeTrackCount { 0 };
+    // Media and immutable plans are built on the UI thread. The audio device
+    // is shut down before replacing the plan, so callback readers are quiescent.
+    std::vector<kadris::audio::OwnedAudioTrack> sourceTracks;
+    std::unique_ptr<kadris::audio::MultitrackRenderPlan> renderPlan;
+    std::atomic<bool> multitrackPlaying { false };
     std::array<float, 8192> scratchLeft {};
     std::array<float, 8192> scratchRight {};
     kadris::audio::MultitrackBlockRenderer multitrackRenderer;
