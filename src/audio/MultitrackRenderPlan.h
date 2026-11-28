@@ -23,6 +23,8 @@ struct OwnedAudioClip
     std::uint64_t sourceOffset { 0 };
     std::uint64_t length { 0 };
     float gain { 1.0f };
+    std::uint64_t fadeInSamples { 0 };
+    std::uint64_t fadeOutSamples { 0 };
 };
 
 struct OwnedAudioTrack
@@ -92,7 +94,9 @@ public:
                     clip.timelineStart,
                     clip.sourceOffset,
                     clip.length,
-                    clip.gain
+                    clip.gain,
+                    clip.fadeInSamples,
+                    clip.fadeOutSamples
                 });
             }
 
