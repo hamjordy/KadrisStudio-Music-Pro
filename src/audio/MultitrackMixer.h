@@ -96,8 +96,15 @@ public:
                             / static_cast<float>(clip.fadeInSamples));
                     const auto samplesRemaining = clip.length - clipOffset;
                     if (clip.fadeOutSamples > 0 && samplesRemaining <= clip.fadeOutSamples)
-                        envelope = std::min(envelope, static_cast<float>(samplesRemaining)
-                            / static_cast<float>(clip.fadeOutSamples));
+                    {
+                        const auto fadePosition = samplesRemaining - 1;
+                        const auto fadeDenominator = clip.fadeOutSamples > 1
+                            ? clip.fadeOutSamples - 1 : 1;
+                        const auto fadeLevel = clip.fadeOutSamples > 1
+                            ? static_cast<float>(fadePosition) / static_cast<float>(fadeDenominator)
+                            : 0.0f;
+                        envelope = std::min(envelope, fadeLevel);
+                    }
                     const auto sampleGain = track.gain * clip.gain * envelope;
 
                     if (std::isfinite(leftSample))
