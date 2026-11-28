@@ -88,6 +88,35 @@ int main()
     const MultitrackRenderPlan missingSamplesPlan(std::move(missingSamplesTracks));
     expect(!missingSamplesPlan.isValid(), "clips without sample data must be rejected");
 
+    OwnedAudioTrack outOfRangeTrack;
+    OwnedAudioClip outOfRangeClip;
+    outOfRangeClip.left = { 0.1f, 0.2f, 0.3f };
+    outOfRangeClip.sourceOffset = 2;
+    outOfRangeClip.length = 2;
+    outOfRangeTrack.clips.push_back(std::move(outOfRangeClip));
+    std::vector<OwnedAudioTrack> outOfRangeTracks;
+    outOfRangeTracks.push_back(std::move(outOfRangeTrack));
+    const MultitrackRenderPlan outOfRangePlan(std::move(outOfRangeTracks));
+    expect(!outOfRangePlan.isValid(),
+           "clip source ranges extending beyond sample data must be rejected");
+
+    OwnedAudioTrack zeroLengthTrack;
+    OwnedAudioClip zeroLengthClip;
+    zeroLengthClip.left = { 0.1f };
+    zeroLengthClip.length = 0;
+    zeroLengthTrack.clips.push_back(std::move(zeroLengthClip));
+    std::vector<OwnedAudioTrack> zeroLengthTracks;
+    zeroLengthTracks.push_back(std::move(zeroLengthTrack));
+    const MultitrackRenderPlan zeroLengthPlan(std::move(zeroLengthTracks));
+    expect(!zeroLengthPlan.isValid(), "zero-length clips must be rejected");
+
+    OwnedAudioTrack excessiveGainTrack;
+    excessiveGainTrack.gain = 4.1f;
+    std::vector<OwnedAudioTrack> excessiveGainTracks;
+    excessiveGainTracks.push_back(std::move(excessiveGainTrack));
+    const MultitrackRenderPlan excessiveGainPlan(std::move(excessiveGainTracks));
+    expect(!excessiveGainPlan.isValid(), "track gain above the supported range must be rejected");
+
     std::cout << "All MultitrackRenderPlan tests passed.\n";
     return EXIT_SUCCESS;
 }
