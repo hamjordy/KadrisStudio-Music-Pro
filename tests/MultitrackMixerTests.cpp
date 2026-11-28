@@ -79,6 +79,19 @@ int main()
     MultitrackMixer::render(0, std::span<const TrackAudioView>(&stereoTrack, 1), { left, right });
     expect(near(left[0], 0.25f) && near(right[0], -0.25f), "stereo source channels must remain separate");
 
+    const std::array<float, 4> fadeSource { 0.8f, 0.8f, 0.8f, 0.8f };
+    const ClipAudioView fadedClip {
+        fadeSource.data(), nullptr, fadeSource.size(), 0, 0, 4, 1.0f, 2, 2
+    };
+    const TrackAudioView fadedTrack {
+        std::span<const ClipAudioView>(&fadedClip, 1), 1.0f, false, false
+    };
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&fadedTrack, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(left[1], 0.4f),
+           "clip fade-in must ramp from silence to full level");
+    expect(near(left[2], 0.8f) && near(left[3], 0.4f),
+           "clip fade-out must ramp to silence at the final sample");
+
     std::cout << "All MultitrackMixer tests passed.\n";
     return EXIT_SUCCESS;
 }
