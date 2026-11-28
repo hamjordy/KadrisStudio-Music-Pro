@@ -1,9 +1,13 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../audio/MultitrackBlockRenderer.h"
+#include "../audio/MultitrackRenderPlan.h"
 
 #include <algorithm>
+#include <atomic>
 #include <array>
+#include <limits>
 #include <span>
+#include <vector>
 
 namespace kadris
 {
@@ -15,7 +19,7 @@ public:
         formatManager.registerBasicFormats();
 
         openButton.setButtonText("Open audio file");
-        playButton.setButtonText("Play");
+        playButton.setButtonText("Play tracks");
         pauseButton.setButtonText("Pause");
         stopButton.setButtonText("Stop");
         statusLabel.setText("No audio file loaded", juce::dontSendNotification);
@@ -29,11 +33,17 @@ public:
 
         openButton.onClick = [this] { openAudioFile(); };
         playButton.onClick = [this] {
-            if (transportSource.getTotalLength() > 0.0)
+            if (renderPlan != nullptr && renderPlan->isValid() && renderPlan->trackCount() > 0)
+                multitrackPlaying.store(true, std::memory_order_release);
+            else if (transportSource.getTotalLength() > 0.0)
                 transportSource.start();
         };
-        pauseButton.onClick = [this] { transportSource.stop(); };
+        pauseButton.onClick = [this] {
+            multitrackPlaying.store(false, std::memory_order_release);
+            transportSource.stop();
+        };
         stopButton.onClick = [this] {
+            multitrackPlaying.store(false, std::memory_order_release);
             transportSource.stop();
             transportSource.setPosition(0.0);
             multitrackRenderer.reset();
@@ -67,7 +77,9 @@ public:
             return;
 
         auto& buffer = *bufferToFill.buffer;
-        if (buffer.getNumChannels() < 2)
+        if (buffer.getNumChannels() < 2
+            || !multitrackPlaying.load(std::memory_order_acquire)
+            || renderPlan == nullptr)
             return;
 
         auto* outputLeft = buffer.getWritePointer(0, bufferToFill.startSample);
@@ -80,7 +92,7 @@ public:
         {
             const auto chunkSize = std::min(scratchCapacity, totalSamples - rendered);
             multitrackRenderer.renderNext(
-                std::span<const kadris::audio::TrackAudioView>(trackViews.data(), activeTrackCount),
+                renderPlan->tracks(),
                 { std::span<float>(scratchLeft.data(), chunkSize),
                   std::span<float>(scratchRight.data(), chunkSize) });
 
