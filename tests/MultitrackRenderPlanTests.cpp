@@ -112,6 +112,38 @@ int main()
         expect(std::abs(splitLeft[i] - static_cast<float>(i + 1) * 0.1f) < 0.000001f,
                "split clips must render the original samples continuously");
 
+    // Repeated splits must preserve stereo source offsets and shared ownership.
+    OwnedAudioClip stereoSplit;
+    stereoSplit.left = { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f };
+    stereoSplit.right = { -0.1f, -0.2f, -0.3f, -0.4f, -0.5f, -0.6f, -0.7f, -0.8f };
+    stereoSplit.timelineStart = 20;
+    stereoSplit.sourceOffset = 1;
+    stereoSplit.length = 7;
+    auto firstSplit = splitOwnedAudioClip(stereoSplit, 23);
+    expect(firstSplit.has_value(), "stereo clips with a non-zero source offset must split");
+    expect(firstSplit->first.timelineStart == 20 && firstSplit->first.sourceOffset == 1
+           && firstSplit->first.length == 3,
+           "first split segment must preserve its original timeline and source range");
+    expect(firstSplit->second.timelineStart == 23 && firstSplit->second.sourceOffset == 4
+           && firstSplit->second.length == 4,
+           "second split segment must advance timeline and source offsets equally");
+    auto secondSplit = splitOwnedAudioClip(firstSplit->second, 25);
+    expect(secondSplit.has_value(), "a segment backed by shared samples must be splittable again");
+    expect(secondSplit->first.sharedSource == firstSplit->first.sharedSource
+           && secondSplit->second.sharedSource == firstSplit->first.sharedSource,
+           "repeated split segments must all retain the same shared source");
+    expect(secondSplit->first.sourceOffset == 4 && secondSplit->first.length == 2
+           && secondSplit->second.sourceOffset == 6 && secondSplit->second.length == 2,
+           "repeated split must preserve contiguous source ranges");
+
+    OwnedAudioClip invalidSplit;
+    invalidSplit.left = { 0.1f, 0.2f, 0.3f };
+    invalidSplit.length = 3;
+    expect(!splitOwnedAudioClip(invalidSplit, 0).has_value(),
+           "splitting at the clip start must be rejected");
+    expect(!splitOwnedAudioClip(invalidSplit, 3).has_value(),
+           "splitting at the clip end must be rejected");
+
     OwnedAudioTrack invalidTrack;
     OwnedAudioClip invalidClip;
     invalidClip.left = { 1.0f, 2.0f };
