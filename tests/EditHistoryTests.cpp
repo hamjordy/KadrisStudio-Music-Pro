@@ -1,4 +1,5 @@
 #include "timeline/EditHistory.h"
+#include "audio/MultitrackRenderPlan.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -59,6 +60,26 @@ int main()
     kadris::timeline::EditHistory<State> disabled(0);
     disabled.record(one);
     expect(!disabled.canUndo(), "zero-capacity history must disable snapshots");
+
+    // Audio payloads remain shared across copied history snapshots.
+    auto source = std::make_shared<kadris::audio::SharedAudioSource>();
+    source->left = { 0.1f, 0.2f, 0.3f, 0.4f };
+    kadris::audio::OwnedAudioClip clip;
+    clip.sharedSource = source;
+    clip.length = source->left.size();
+    kadris::audio::OwnedAudioTrack audioTrack;
+    audioTrack.clips.push_back(clip);
+    using AudioState = std::vector<kadris::audio::OwnedAudioTrack>;
+    kadris::timeline::EditHistory<AudioState> audioHistory(4);
+    AudioState audioState { audioTrack };
+    audioHistory.record(audioState);
+    audioState[0].clips[0].timelineStart = 128;
+    auto audioPrevious = audioHistory.undo(audioState);
+    expect(audioPrevious.has_value(), "audio history must restore a shared-source snapshot");
+    expect((*audioPrevious)[0].clips[0].sharedSource.get() == source.get(),
+           "history snapshots must retain the same immutable audio source");
+    expect((*audioPrevious)[0].clips[0].leftSamples().size() == 4,
+           "shared audio samples must remain available after snapshot restore");
 
     std::cout << "All EditHistory tests passed.\n";
     return EXIT_SUCCESS;
