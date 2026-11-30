@@ -9,6 +9,8 @@ namespace kadris::timeline
 {
 // Bounded snapshot history for non-real-time project editing.
 // Store snapshots on the message/UI thread, never from the audio callback.
+// For audio projects, keep sample payloads in shared immutable source objects so
+// copying a State duplicates metadata/shared_ptr handles, not decoded audio.
 template <typename State>
 class EditHistory
 {
