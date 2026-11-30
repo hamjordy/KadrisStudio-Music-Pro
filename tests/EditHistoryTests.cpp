@@ -10,7 +10,7 @@ void expect(bool condition, const char* message)
 {
     if (!condition)
     {
-        std::cerr << "FAILED: " << message << '\\n';
+        std::cerr << "FAILED: " << message << '\n';
         std::exit(EXIT_FAILURE);
     }
 }
@@ -60,6 +60,6 @@ int main()
     disabled.record(one);
     expect(!disabled.canUndo(), "zero-capacity history must disable snapshots");
 
-    std::cout << "All EditHistory tests passed.\\n";
+    std::cout << "All EditHistory tests passed.\n";
     return EXIT_SUCCESS;
 }
