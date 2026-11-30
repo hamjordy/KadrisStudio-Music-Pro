@@ -12,6 +12,7 @@
 #include <limits>
 #include <utility>
 #include <span>
+#include <unordered_set>
 #include <vector>
 
 namespace kadris
@@ -357,10 +358,18 @@ private:
 
         constexpr std::uint64_t maximumImportBytes = 256ull * 1024ull * 1024ull;
         std::uint64_t existingBytes = 0;
+        std::unordered_set<const kadris::audio::SharedAudioSource*> countedSources;
         for (const auto& existingTrack : sourceTracks)
             for (const auto& existingClip : existingTrack.clips)
+            {
+                if (existingClip.sharedSource != nullptr)
+                {
+                    if (!countedSources.insert(existingClip.sharedSource.get()).second)
+                        continue; // Split regions share one decoded source buffer.
+                }
                 existingBytes += static_cast<std::uint64_t>(
                     existingClip.leftSamples().size() + existingClip.rightSamples().size()) * sizeof(float);
+            }
 
         const auto channelCount = std::clamp(static_cast<int>(reader->numChannels), 1, 2);
         const auto frameCount = static_cast<std::uint64_t>(reader->lengthInSamples);
@@ -383,11 +392,15 @@ private:
         }
 
         kadris::audio::OwnedAudioClip clip;
-        clip.left.assign(decoded.getReadPointer(0),
-                         decoded.getReadPointer(0) + static_cast<int>(frameCount));
+        // Imported media is immutable and shared by every clip region. Undo/Redo
+        // snapshots therefore copy only clip metadata and this shared pointer.
+        auto audioSource = std::make_shared<kadris::audio::SharedAudioSource>();
+        audioSource->left.assign(decoded.getReadPointer(0),
+                                 decoded.getReadPointer(0) + static_cast<int>(frameCount));
         if (channelCount > 1)
-            clip.right.assign(decoded.getReadPointer(1),
-                              decoded.getReadPointer(1) + static_cast<int>(frameCount));
+            audioSource->right.assign(decoded.getReadPointer(1),
+                                      decoded.getReadPointer(1) + static_cast<int>(frameCount));
+        clip.sharedSource = std::move(audioSource);
         clip.length = frameCount;
 
         kadris::audio::OwnedAudioTrack track;
