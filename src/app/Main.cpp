@@ -2,6 +2,7 @@
 #include "../audio/MultitrackBlockRenderer.h"
 #include "../audio/MultitrackRenderPlan.h"
 #include "../timeline/WaveformPeaks.h"
+#include "../timeline/EditHistory.h"
 
 #include <algorithm>
 #include <atomic>
@@ -159,6 +160,10 @@ public:
         stopButton.setButtonText("Stop");
         splitButton.setButtonText("Split clip");
         splitButton.setTooltip("Split the selected clip at the clicked position");
+        undoButton.setButtonText("Undo");
+        redoButton.setButtonText("Redo");
+        undoButton.setEnabled(false);
+        redoButton.setEnabled(false);
         statusLabel.setText("No audio file loaded", juce::dontSendNotification);
         statusLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(205, 207, 220));
 
@@ -167,6 +172,8 @@ public:
         addAndMakeVisible(pauseButton);
         addAndMakeVisible(stopButton);
         addAndMakeVisible(splitButton);
+        addAndMakeVisible(undoButton);
+        addAndMakeVisible(redoButton);
         addAndMakeVisible(statusLabel);
         addAndMakeVisible(arrangementView);
         arrangementView.onClipMoved = [this](std::size_t trackIndex, std::size_t clipIndex, std::uint64_t newStart)
@@ -177,6 +184,8 @@ public:
         arrangementView.onSplitClip = [this](std::size_t trackIndex, std::size_t clipIndex, std::uint64_t splitAt)
         { splitAudioClip(trackIndex, clipIndex, splitAt); };
         splitButton.onClick = [this] { arrangementView.requestSplit(); };
+        undoButton.onClick = [this] { undoEdit(); };
+        redoButton.onClick = [this] { redoEdit(); };
 
         openButton.onClick = [this] { openAudioFile(); };
         playButton.onClick = [this] {
@@ -297,6 +306,10 @@ public:
         stopButton.setBounds(transportArea.removeFromLeft(76));
         transportArea.removeFromLeft(8);
         splitButton.setBounds(transportArea.removeFromLeft(100));
+        transportArea.removeFromLeft(8);
+        undoButton.setBounds(transportArea.removeFromLeft(64));
+        transportArea.removeFromLeft(6);
+        redoButton.setBounds(transportArea.removeFromLeft(64));
 
         statusLabel.setBounds(area.removeFromTop(28));
         area.removeFromTop(6);
@@ -381,6 +394,8 @@ private:
         track.clips.push_back(std::move(clip));
         sourceTracks.push_back(std::move(track));
         trackNames.push_back(file.getFileNameWithoutExtension());
+        editHistory.clear();
+        updateHistoryButtons();
 
         auto candidate = std::make_unique<kadris::audio::MultitrackRenderPlan>(sourceTracks);
         if (!candidate->isValid())
@@ -451,14 +466,18 @@ private:
         if(ti>=sourceTracks.size()||ci>=sourceTracks[ti].clips.size()) return;
         auto& c=sourceTracks[ti].clips[ci];const auto size=static_cast<std::uint64_t>(c.leftSamples().size());
         if(length==0||offset>size||length>size-offset) return;
+        editHistory.record(sourceTracks);
         c.sourceOffset=offset;c.length=length;c.timelineStart=start;publishEditedPlan();
+        updateHistoryButtons();
         statusLabel.setText("Trimmed clip on track "+juce::String(ti+1),juce::dontSendNotification);
     }
 
     void moveAudioClip(std::size_t ti,std::size_t ci,std::uint64_t start)
     {
         if(ti>=sourceTracks.size()||ci>=sourceTracks[ti].clips.size()) return;
+        editHistory.record(sourceTracks);
         sourceTracks[ti].clips[ci].timelineStart=start;publishEditedPlan();
+        updateHistoryButtons();
         statusLabel.setText("Moved clip on track "+juce::String(ti+1),juce::dontSendNotification);
     }
 
@@ -470,16 +489,47 @@ private:
             statusLabel.setText("Split rejected: click inside the selected clip, away from its edges",juce::dontSendNotification);
             return;
         }
+        editHistory.record(sourceTracks);
         auto& clips=sourceTracks[ti].clips;
         clips[ci]=std::move(parts->first);
         clips.insert(clips.begin()+static_cast<std::ptrdiff_t>(ci+1),std::move(parts->second));
         publishEditedPlan();
+        updateHistoryButtons();
         statusLabel.setText("Clip split into two editable regions",juce::dontSendNotification);
+    }
+
+    void updateHistoryButtons()
+    {
+        undoButton.setEnabled(editHistory.canUndo());
+        redoButton.setEnabled(editHistory.canRedo());
+    }
+
+    void undoEdit()
+    {
+        auto previous = editHistory.undo(sourceTracks);
+        if (!previous)
+            return;
+        sourceTracks = std::move(*previous);
+        publishEditedPlan();
+        updateHistoryButtons();
+        statusLabel.setText("Undo: previous arrangement restored", juce::dontSendNotification);
+    }
+
+    void redoEdit()
+    {
+        auto next = editHistory.redo(sourceTracks);
+        if (!next)
+            return;
+        sourceTracks = std::move(*next);
+        publishEditedPlan();
+        updateHistoryButtons();
+        statusLabel.setText("Redo: edit restored", juce::dontSendNotification);
     }
 
     // Media and immutable plans are built on the UI thread. The audio device
     // is shut down before replacing the plan, so callback readers are quiescent.
     std::vector<kadris::audio::OwnedAudioTrack> sourceTracks;
+    kadris::timeline::EditHistory<std::vector<kadris::audio::OwnedAudioTrack>> editHistory { 100 };
     std::vector<juce::String> trackNames;
     ArrangementView arrangementView;
     std::unique_ptr<kadris::audio::MultitrackRenderPlan> renderPlan;
@@ -492,7 +542,7 @@ private:
     std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
     juce::AudioTransportSource transportSource;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::TextButton openButton, playButton, pauseButton, stopButton, splitButton;
+    juce::TextButton openButton, playButton, pauseButton, stopButton, splitButton, undoButton, redoButton;
     juce::Label statusLabel;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> deviceSelector;
 };
