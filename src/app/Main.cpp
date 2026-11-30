@@ -34,6 +34,7 @@ public:
             ?-1:std::clamp(selectedClip,0,static_cast<int>(tracks[static_cast<std::size_t>(selectedTrack)].clips.size())-1);
         dragTrack=dragClip=-1; repaint();
     }
+    std::function<void(int)> onTrackSelected;
     std::function<void(std::size_t,std::size_t,std::uint64_t)> onSplitClip;
     std::function<void(std::size_t,std::size_t,std::uint64_t)> onClipMoved;
     std::function<void(std::size_t,std::size_t,std::uint64_t,std::uint64_t,std::uint64_t)> onClipTrimmed;
@@ -99,6 +100,7 @@ public:
         if(e.y<ruler) return;
         const int ti=(e.y-ruler)/lane; if(ti<0||ti>=static_cast<int>(tracks.size())) return;
         selectedTrack=ti; selectedClip=-1; dragTrack=dragClip=-1;
+        if (onTrackSelected) onTrackSelected(ti);
         if(e.x>=header) {
             auto& row=tracks[static_cast<std::size_t>(ti)]; const auto tw=std::max(1,getWidth()-header);
             for(std::size_t ci=0;ci<row.clips.size();++ci) {
@@ -163,6 +165,19 @@ public:
         splitButton.setTooltip("Split the selected clip at the clicked position");
         undoButton.setButtonText("Undo");
         redoButton.setButtonText("Redo");
+        trackGainSlider.setRange(0.0, 4.0, 0.01);
+        trackGainSlider.setValue(1.0, juce::dontSendNotification);
+        trackGainSlider.setTextValueSuffix("x");
+        trackGainSlider.setNumDecimalPlacesToDisplay(2);
+        trackGainSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+        trackGainSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 22);
+        trackGainLabel.setText("Track volume", juce::dontSendNotification);
+        trackGainLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(205, 207, 220));
+        muteButton.setButtonText("Mute");
+        soloButton.setButtonText("Solo");
+        trackGainSlider.setEnabled(false);
+        muteButton.setEnabled(false);
+        soloButton.setEnabled(false);
         undoButton.setEnabled(false);
         redoButton.setEnabled(false);
         statusLabel.setText("No audio file loaded", juce::dontSendNotification);
@@ -175,8 +190,16 @@ public:
         addAndMakeVisible(splitButton);
         addAndMakeVisible(undoButton);
         addAndMakeVisible(redoButton);
+        addAndMakeVisible(trackGainLabel);
+        addAndMakeVisible(trackGainSlider);
+        addAndMakeVisible(muteButton);
+        addAndMakeVisible(soloButton);
         addAndMakeVisible(statusLabel);
         addAndMakeVisible(arrangementView);
+        arrangementView.onTrackSelected = [this](int trackIndex) { selectMixerTrack(trackIndex); };
+        trackGainSlider.onDragEnd = [this] { applySelectedTrackGain(); };
+        muteButton.onClick = [this] { toggleSelectedTrackMute(); };
+        soloButton.onClick = [this] { toggleSelectedTrackSolo(); };
         arrangementView.onClipMoved = [this](std::size_t trackIndex, std::size_t clipIndex, std::uint64_t newStart)
         { moveAudioClip(trackIndex, clipIndex, newStart); };
         arrangementView.onClipTrimmed = [this](std::size_t trackIndex, std::size_t clipIndex,
@@ -312,6 +335,13 @@ public:
         transportArea.removeFromLeft(6);
         redoButton.setBounds(transportArea.removeFromLeft(64));
 
+        auto mixerArea = area.removeFromTop(34);
+        trackGainLabel.setBounds(mixerArea.removeFromLeft(88));
+        trackGainSlider.setBounds(mixerArea.removeFromLeft(250));
+        mixerArea.removeFromLeft(10);
+        muteButton.setBounds(mixerArea.removeFromLeft(70));
+        mixerArea.removeFromLeft(6);
+        soloButton.setBounds(mixerArea.removeFromLeft(70));
         statusLabel.setBounds(area.removeFromTop(28));
         area.removeFromTop(6);
         deviceSelector->setBounds(area.removeFromBottom(174));
@@ -486,6 +516,7 @@ private:
         setAudioChannels(0, 2);
         rebuildArrangementView();
         updateHistoryButtons();
+        refreshMixerControls();
         return true;
     }
 
@@ -542,6 +573,72 @@ private:
         if (publishEditedTracks(std::move(next), true))
             statusLabel.setText("Clip split into two editable regions",
                                 juce::dontSendNotification);
+    }
+
+    void selectMixerTrack(int trackIndex)
+    {
+        if (trackIndex < 0 || static_cast<std::size_t>(trackIndex) >= sourceTracks.size())
+            selectedMixerTrack = -1;
+        else
+            selectedMixerTrack = trackIndex;
+        refreshMixerControls();
+    }
+
+    void refreshMixerControls()
+    {
+        const bool valid = selectedMixerTrack >= 0
+            && static_cast<std::size_t>(selectedMixerTrack) < sourceTracks.size();
+        trackGainSlider.setEnabled(valid);
+        muteButton.setEnabled(valid);
+        soloButton.setEnabled(valid);
+        if (!valid)
+        {
+            trackGainSlider.setValue(1.0, juce::dontSendNotification);
+            muteButton.setToggleState(false, juce::dontSendNotification);
+            soloButton.setToggleState(false, juce::dontSendNotification);
+            return;
+        }
+        const auto& track = sourceTracks[static_cast<std::size_t>(selectedMixerTrack)];
+        trackGainSlider.setValue(track.gain, juce::dontSendNotification);
+        muteButton.setToggleState(track.muted, juce::dontSendNotification);
+        soloButton.setToggleState(track.solo, juce::dontSendNotification);
+    }
+
+    void applySelectedTrackGain()
+    {
+        if (selectedMixerTrack < 0 || static_cast<std::size_t>(selectedMixerTrack) >= sourceTracks.size())
+            return;
+        auto next = sourceTracks;
+        next[static_cast<std::size_t>(selectedMixerTrack)].gain = static_cast<float>(trackGainSlider.getValue());
+        if (publishEditedTracks(std::move(next), true))
+            statusLabel.setText("Track volume updated", juce::dontSendNotification);
+        refreshMixerControls();
+    }
+
+    void toggleSelectedTrackMute()
+    {
+        if (selectedMixerTrack < 0 || static_cast<std::size_t>(selectedMixerTrack) >= sourceTracks.size())
+            return;
+        auto next = sourceTracks;
+        auto& track = next[static_cast<std::size_t>(selectedMixerTrack)];
+        track.muted = !track.muted;
+        const bool muted = track.muted;
+        if (publishEditedTracks(std::move(next), true))
+            statusLabel.setText(muted ? "Track muted" : "Track unmuted", juce::dontSendNotification);
+        refreshMixerControls();
+    }
+
+    void toggleSelectedTrackSolo()
+    {
+        if (selectedMixerTrack < 0 || static_cast<std::size_t>(selectedMixerTrack) >= sourceTracks.size())
+            return;
+        auto next = sourceTracks;
+        auto& track = next[static_cast<std::size_t>(selectedMixerTrack)];
+        track.solo = !track.solo;
+        const bool solo = track.solo;
+        if (publishEditedTracks(std::move(next), true))
+            statusLabel.setText(solo ? "Track solo enabled" : "Track solo disabled", juce::dontSendNotification);
+        refreshMixerControls();
     }
 
     void updateHistoryButtons()
@@ -607,6 +704,7 @@ private:
         setAudioChannels(0, 2);
         rebuildArrangementView();
         updateHistoryButtons();
+        refreshMixerControls();
     }
 
     // Media and immutable plans are built on the UI thread. The audio device
@@ -626,7 +724,10 @@ private:
     juce::AudioTransportSource transportSource;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::TextButton openButton, playButton, pauseButton, stopButton, splitButton, undoButton, redoButton;
-    juce::Label statusLabel;
+    juce::TextButton muteButton, soloButton;
+    juce::Slider trackGainSlider;
+    juce::Label trackGainLabel, statusLabel;
+    int selectedMixerTrack { -1 };
     std::unique_ptr<juce::AudioDeviceSelectorComponent> deviceSelector;
 };
 
