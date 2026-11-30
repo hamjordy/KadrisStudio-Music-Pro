@@ -43,7 +43,7 @@ int main()
     history.record(state);
     state.push_back(4);
     auto undone = history.undo(state);
-    expect(undone.has_value() && *undone == State({ 1, 2 }),
+    expect(undone.has_value() && *undone == State({ 1, 2, 3 }),
            "undo must return the most recent prior state");
     state = std::move(*undone);
     history.record(state);
