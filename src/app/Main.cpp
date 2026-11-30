@@ -462,53 +462,86 @@ private:
         arrangementView.setTracks(std::move(rows),duration,rate);
     }
 
-    void publishEditedPlan()
+    bool publishEditedTracks(std::vector<kadris::audio::OwnedAudioTrack> next,
+                              bool recordCurrentState)
     {
-        auto candidate=std::make_unique<kadris::audio::MultitrackRenderPlan>(sourceTracks);
-        if(!candidate->isValid()) {
-            statusLabel.setText("Edit rejected: "+juce::String(candidate->validationError()->c_str()),juce::dontSendNotification);
-            return;
+        // Validate the complete candidate before touching the live project or history.
+        auto candidate = std::make_unique<kadris::audio::MultitrackRenderPlan>(next);
+        if (!candidate->isValid())
+        {
+            statusLabel.setText("Edit rejected: "
+                + juce::String(candidate->validationError()->c_str()),
+                juce::dontSendNotification);
+            return false;
         }
-        multitrackPlaying.store(false,std::memory_order_release);
-        shutdownAudio();renderPlan=std::move(candidate);multitrackRenderer.reset();setAudioChannels(0,2);
+
+        if (recordCurrentState)
+            editHistory.record(sourceTracks);
+
+        multitrackPlaying.store(false, std::memory_order_release);
+        shutdownAudio();
+        sourceTracks = std::move(next);
+        renderPlan = std::move(candidate);
+        multitrackRenderer.reset();
+        setAudioChannels(0, 2);
         rebuildArrangementView();
-    }
-
-    void trimAudioClip(std::size_t ti,std::size_t ci,std::uint64_t offset,std::uint64_t length,std::uint64_t start)
-    {
-        if(ti>=sourceTracks.size()||ci>=sourceTracks[ti].clips.size()) return;
-        auto& c=sourceTracks[ti].clips[ci];const auto size=static_cast<std::uint64_t>(c.leftSamples().size());
-        if(length==0||offset>size||length>size-offset) return;
-        editHistory.record(sourceTracks);
-        c.sourceOffset=offset;c.length=length;c.timelineStart=start;publishEditedPlan();
         updateHistoryButtons();
-        statusLabel.setText("Trimmed clip on track "+juce::String(ti+1),juce::dontSendNotification);
+        return true;
     }
 
-    void moveAudioClip(std::size_t ti,std::size_t ci,std::uint64_t start)
+    void trimAudioClip(std::size_t ti, std::size_t ci, std::uint64_t offset,
+                       std::uint64_t length, std::uint64_t start)
     {
-        if(ti>=sourceTracks.size()||ci>=sourceTracks[ti].clips.size()) return;
-        editHistory.record(sourceTracks);
-        sourceTracks[ti].clips[ci].timelineStart=start;publishEditedPlan();
-        updateHistoryButtons();
-        statusLabel.setText("Moved clip on track "+juce::String(ti+1),juce::dontSendNotification);
+        if (ti >= sourceTracks.size() || ci >= sourceTracks[ti].clips.size())
+            return;
+
+        auto next = sourceTracks;
+        auto& clip = next[ti].clips[ci];
+        const auto size = static_cast<std::uint64_t>(clip.leftSamples().size());
+        if (length == 0 || offset > size || length > size - offset)
+            return;
+
+        clip.sourceOffset = offset;
+        clip.length = length;
+        clip.timelineStart = start;
+        if (publishEditedTracks(std::move(next), true))
+            statusLabel.setText("Trimmed clip on track " + juce::String(ti + 1),
+                                juce::dontSendNotification);
     }
 
-    void splitAudioClip(std::size_t ti,std::size_t ci,std::uint64_t splitAt)
+    void moveAudioClip(std::size_t ti, std::size_t ci, std::uint64_t start)
     {
-        if(ti>=sourceTracks.size()||ci>=sourceTracks[ti].clips.size()) return;
-        auto parts=kadris::audio::splitOwnedAudioClip(sourceTracks[ti].clips[ci],splitAt);
-        if(!parts) {
-            statusLabel.setText("Split rejected: click inside the selected clip, away from its edges",juce::dontSendNotification);
+        if (ti >= sourceTracks.size() || ci >= sourceTracks[ti].clips.size())
+            return;
+
+        auto next = sourceTracks;
+        next[ti].clips[ci].timelineStart = start;
+        if (publishEditedTracks(std::move(next), true))
+            statusLabel.setText("Moved clip on track " + juce::String(ti + 1),
+                                juce::dontSendNotification);
+    }
+
+    void splitAudioClip(std::size_t ti, std::size_t ci, std::uint64_t splitAt)
+    {
+        if (ti >= sourceTracks.size() || ci >= sourceTracks[ti].clips.size())
+            return;
+
+        auto next = sourceTracks;
+        auto parts = kadris::audio::splitOwnedAudioClip(next[ti].clips[ci], splitAt);
+        if (!parts)
+        {
+            statusLabel.setText("Split rejected: click inside the selected clip, away from its edges",
+                                juce::dontSendNotification);
             return;
         }
-        editHistory.record(sourceTracks);
-        auto& clips=sourceTracks[ti].clips;
-        clips[ci]=std::move(parts->first);
-        clips.insert(clips.begin()+static_cast<std::ptrdiff_t>(ci+1),std::move(parts->second));
-        publishEditedPlan();
-        updateHistoryButtons();
-        statusLabel.setText("Clip split into two editable regions",juce::dontSendNotification);
+
+        auto& clips = next[ti].clips;
+        clips[ci] = std::move(parts->first);
+        clips.insert(clips.begin() + static_cast<std::ptrdiff_t>(ci + 1),
+                     std::move(parts->second));
+        if (publishEditedTracks(std::move(next), true))
+            statusLabel.setText("Clip split into two editable regions",
+                                juce::dontSendNotification);
     }
 
     void updateHistoryButtons()
@@ -519,24 +552,61 @@ private:
 
     void undoEdit()
     {
+        const auto* previousState = editHistory.peekUndo();
+        if (previousState == nullptr)
+            return;
+
+        auto candidate = *previousState;
+        auto validatedPlan = std::make_unique<kadris::audio::MultitrackRenderPlan>(candidate);
+        if (!validatedPlan->isValid())
+        {
+            statusLabel.setText("Undo rejected: "
+                + juce::String(validatedPlan->validationError()->c_str()),
+                juce::dontSendNotification);
+            return;
+        }
+
         auto previous = editHistory.undo(sourceTracks);
         if (!previous)
             return;
-        sourceTracks = std::move(*previous);
-        publishEditedPlan();
-        updateHistoryButtons();
+        commitValidatedTracks(std::move(*previous), std::move(validatedPlan));
         statusLabel.setText("Undo: previous arrangement restored", juce::dontSendNotification);
     }
 
     void redoEdit()
     {
+        const auto* nextState = editHistory.peekRedo();
+        if (nextState == nullptr)
+            return;
+
+        auto candidate = *nextState;
+        auto validatedPlan = std::make_unique<kadris::audio::MultitrackRenderPlan>(candidate);
+        if (!validatedPlan->isValid())
+        {
+            statusLabel.setText("Redo rejected: "
+                + juce::String(validatedPlan->validationError()->c_str()),
+                juce::dontSendNotification);
+            return;
+        }
+
         auto next = editHistory.redo(sourceTracks);
         if (!next)
             return;
-        sourceTracks = std::move(*next);
-        publishEditedPlan();
-        updateHistoryButtons();
+        commitValidatedTracks(std::move(*next), std::move(validatedPlan));
         statusLabel.setText("Redo: edit restored", juce::dontSendNotification);
+    }
+
+    void commitValidatedTracks(std::vector<kadris::audio::OwnedAudioTrack> next,
+                               std::unique_ptr<kadris::audio::MultitrackRenderPlan> plan)
+    {
+        multitrackPlaying.store(false, std::memory_order_release);
+        shutdownAudio();
+        sourceTracks = std::move(next);
+        renderPlan = std::move(plan);
+        multitrackRenderer.reset();
+        setAudioChannels(0, 2);
+        rebuildArrangementView();
+        updateHistoryButtons();
     }
 
     // Media and immutable plans are built on the UI thread. The audio device
