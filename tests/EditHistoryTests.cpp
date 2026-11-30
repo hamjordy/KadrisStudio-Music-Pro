@@ -26,11 +26,17 @@ int main()
     expect(!history.canUndo() && !history.canRedo(), "new history must start empty");
 
     history.record(state);
+    expect(history.peekUndo() != nullptr && *history.peekUndo() == State { 1 },
+           "peekUndo must expose the pending snapshot without changing history");
+    expect(history.undoCount() == 1, "peekUndo must not consume the undo snapshot");
     state = { 1, 2 };
     auto previous = history.undo(state);
     expect(previous.has_value() && *previous == State { 1 },
            "undo must restore the previous snapshot");
     expect(history.canRedo(), "undo must make redo available");
+    expect(history.peekRedo() != nullptr && *history.peekRedo() == State { 1, 2 },
+           "peekRedo must expose the pending redo snapshot without changing history");
+    expect(history.redoCount() == 1, "peekRedo must not consume the redo snapshot");
 
     state = std::move(*previous);
     auto next = history.redo(state);
