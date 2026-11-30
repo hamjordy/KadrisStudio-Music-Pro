@@ -100,4 +100,11 @@ if(BUILD_TESTING)
     target_include_directories(ClipEditingTests PRIVATE src)
     target_compile_features(ClipEditingTests PRIVATE cxx_std_20)
     add_test(NAME ClipEditingTests COMMAND ClipEditingTests)
+
+    add_executable(EditHistoryTests
+        tests/EditHistoryTests.cpp
+    )
+    target_include_directories(EditHistoryTests PRIVATE src)
+    target_compile_features(EditHistoryTests PRIVATE cxx_std_20)
+    add_test(NAME EditHistoryTests COMMAND EditHistoryTests)
 endif()
