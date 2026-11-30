@@ -31,6 +31,16 @@ public:
         redoStates_.clear();
     }
 
+    [[nodiscard]] const State* peekUndo() const noexcept
+    {
+        return undoStates_.empty() ? nullptr : &undoStates_.back();
+    }
+
+    [[nodiscard]] const State* peekRedo() const noexcept
+    {
+        return redoStates_.empty() ? nullptr : &redoStates_.back();
+    }
+
     [[nodiscard]] std::optional<State> undo(const State& current)
     {
         if (undoStates_.empty())
