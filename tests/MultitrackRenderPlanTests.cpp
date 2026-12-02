@@ -24,6 +24,17 @@ int main()
 {
     using namespace kadris::audio;
 
+    // Recording arm and input selections belong to the track model, so they
+    // survive the same value copies used by edit history and project edits.
+    OwnedAudioTrack recordingStateTrack;
+    expect(!recordingStateTrack.recordingArmed && recordingStateTrack.recordingInput == 0,
+           "new tracks must start disarmed on the first enabled hardware input");
+    recordingStateTrack.recordingArmed = true;
+    recordingStateTrack.recordingInput = 3;
+    const auto copiedRecordingState = recordingStateTrack;
+    expect(copiedRecordingState.recordingArmed && copiedRecordingState.recordingInput == 3,
+           "track copies must preserve recording arm and input assignment");
+
     OwnedAudioClip mono;
     mono.left = { 0.1f, 0.2f, 0.3f, 0.4f };
     mono.timelineStart = 2;
