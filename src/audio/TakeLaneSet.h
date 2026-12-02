@@ -82,6 +82,31 @@ public:
         return true;
     }
 
+    struct SourcePosition
+    {
+        std::size_t takeIndex { 0 };
+        std::uint64_t sourceSample { 0 };
+    };
+
+    // Resolve a timeline sample to the immutable source take and source sample.
+    // Gaps intentionally return nullopt so callers can render silence there.
+    [[nodiscard]] std::optional<SourcePosition> sourceAt(std::uint64_t timelineSample) const noexcept
+    {
+        const auto position = std::upper_bound(regions_.begin(), regions_.end(), timelineSample,
+            [](std::uint64_t sample, const CompRegion& region)
+            {
+                return sample < region.timelineStart;
+            });
+        if (position == regions_.begin())
+            return std::nullopt;
+
+        const auto& region = *std::prev(position);
+        const auto offset = timelineSample - region.timelineStart;
+        if (offset >= region.length)
+            return std::nullopt;
+        return SourcePosition { region.takeIndex, region.sourceOffset + offset };
+    }
+
     [[nodiscard]] const std::vector<TakeSource>& takes() const noexcept { return takes_; }
     [[nodiscard]] const std::vector<CompRegion>& compRegions() const noexcept { return regions_; }
     [[nodiscard]] static constexpr std::size_t invalidIndex = std::numeric_limits<std::size_t>::max();
