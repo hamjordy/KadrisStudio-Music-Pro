@@ -19,11 +19,13 @@ public:
     void reset(std::uint64_t position = 0) noexcept { positionSamples_ = position; }
 
     void renderNext(std::span<const TrackAudioView> tracks,
-                    StereoOutputView output) noexcept
+                    StereoOutputView output,
+                    float masterGain = 1.0f) noexcept
     {
         const auto frameCount = std::min(output.left.size(), output.right.size());
         MultitrackMixer::render(positionSamples_, tracks,
-                                { output.left.first(frameCount), output.right.first(frameCount) });
+                                { output.left.first(frameCount), output.right.first(frameCount) },
+                                masterGain);
 
         if (frameCount > UINT64_MAX - positionSamples_)
             positionSamples_ = UINT64_MAX;
