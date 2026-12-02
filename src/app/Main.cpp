@@ -369,8 +369,8 @@ public:
         transportSource.setSource(nullptr);
         readerSource.reset();
         deviceManager.removeAudioCallback(this);
-        deviceManager.removeAudioCallback(this);
         recordingWorker.stop();
+        deviceManager.removeAudioCallback(this);
         shutdownAudio();
     }
 
