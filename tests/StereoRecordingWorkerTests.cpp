@@ -64,9 +64,17 @@ int main()
     file.seekg(40, std::ios::beg);
     const auto dataSize = readU32(file);
     const auto expectedData = static_cast<std::uint32_t>(blocks * left.size() * 4);
+
+    // Verify actual interleaved PCM payload, not just a plausible WAV header.
+    file.seekg(44, std::ios::beg);
+    std::int16_t firstLeft = 0;
+    std::int16_t firstRight = 0;
+    file.read(reinterpret_cast<char*>(&firstLeft), sizeof(firstLeft));
+    file.read(reinterpret_cast<char*>(&firstRight), sizeof(firstRight));
     const bool valid = file && std::string(riff, 4) == "RIFF"
         && std::string(wave, 4) == "WAVE"
-        && dataSize == expectedData && riffSize == 36u + expectedData;
+        && dataSize == expectedData && riffSize == 36u + expectedData
+        && firstLeft == 8191 && firstRight == -8191;
     file.close();
     std::remove(path.c_str());
 
