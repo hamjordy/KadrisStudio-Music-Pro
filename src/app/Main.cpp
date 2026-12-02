@@ -370,7 +370,6 @@ public:
         readerSource.reset();
         deviceManager.removeAudioCallback(this);
         recordingWorker.stop();
-        deviceManager.removeAudioCallback(this);
         shutdownAudio();
     }
 
@@ -538,12 +537,16 @@ private:
     {
         if (recordingWorker.isRecording())
         {
+            // Detach the producer callback before draining/joining the writer.
+            // This guarantees no in-flight audio callback can enqueue after stop().
+            deviceManager.removeAudioCallback(this);
             recordingWorker.stop();
             recordButton.setButtonText("Record");
             recordButton.setToggleState(false, juce::dontSendNotification);
             if (recordingWorker.hasFailed())
             {
                 statusLabel.setText("Recording stopped with a WAV write error", juce::dontSendNotification);
+                deviceManager.addAudioCallback(this);
                 return;
             }
             const auto path = recordingPath;
@@ -692,10 +695,11 @@ private:
         transportSource.stop();
         transportSource.setSource(nullptr);
         readerSource.reset();
+        deviceManager.removeAudioCallback(this);
         shutdownAudio();
         renderPlan = std::move(candidate);
         multitrackRenderer.reset();
-        setAudioChannels(2, 2);
+        startAudioWithInput();
 
         rebuildArrangementView(reader->sampleRate);
 
@@ -745,6 +749,7 @@ private:
             editHistory.record(sourceTracks);
 
         multitrackPlaying.store(false, std::memory_order_release);
+        deviceManager.removeAudioCallback(this);
         shutdownAudio();
         sourceTracks = std::move(next);
         renderPlan = std::move(candidate);
@@ -947,11 +952,12 @@ private:
                                std::unique_ptr<kadris::audio::MultitrackRenderPlan> plan)
     {
         multitrackPlaying.store(false, std::memory_order_release);
+        deviceManager.removeAudioCallback(this);
         shutdownAudio();
         sourceTracks = std::move(next);
         renderPlan = std::move(plan);
         multitrackRenderer.reset();
-        setAudioChannels(0, 2);
+        startAudioWithInput();
         rebuildArrangementView();
         updateHistoryButtons();
         refreshMixerControls();
