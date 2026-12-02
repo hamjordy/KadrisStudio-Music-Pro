@@ -24,6 +24,8 @@ struct ClipAudioView
     std::uint64_t fadeOutSamples { 0 };
 };
 
+enum class TrackOutputRouting : std::uint8_t { stereoMaster = 0, leftMaster = 1, rightMaster = 2 };
+
 struct TrackAudioView
 {
     std::span<const ClipAudioView> clips {};
@@ -31,6 +33,7 @@ struct TrackAudioView
     bool muted { false };
     bool solo { false };
     float pan { 0.0f }; // -1 = left, 0 = centre, +1 = right
+    TrackOutputRouting outputRouting { TrackOutputRouting::stereoMaster };
 };
 
 struct StereoOutputView
@@ -122,6 +125,11 @@ public:
                     if (std::isfinite(rightSample))
                         trackRight += rightSample * sampleGain * rightPan;
                 }
+
+                if (track.outputRouting == TrackOutputRouting::leftMaster)
+                    trackRight = 0.0f;
+                else if (track.outputRouting == TrackOutputRouting::rightMaster)
+                    trackLeft = 0.0f;
 
                 trackPeakLeft = std::max(trackPeakLeft, std::abs(trackLeft));
                 trackPeakRight = std::max(trackPeakRight, std::abs(trackRight));
