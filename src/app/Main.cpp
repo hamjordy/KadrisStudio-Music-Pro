@@ -251,7 +251,9 @@ private:
     float leftPeak { 0.0f }, rightPeak { 0.0f };
 };
 
-class MainComponent final : public juce::AudioAppComponent, private juce::Timer
+class MainComponent final : public juce::AudioAppComponent,
+                           public juce::AudioIODeviceCallback,
+                           private juce::Timer
 {
 public:
     MainComponent()
@@ -353,7 +355,7 @@ public:
             multitrackRenderer.reset();
         };
 
-        setAudioChannels(2, 2);
+        startAudioWithInput();
         deviceSelector = std::make_unique<juce::AudioDeviceSelectorComponent>(
             deviceManager, 1, 2, 1, 2, false, false, true, false);
         addAndMakeVisible(*deviceSelector);
@@ -366,6 +368,8 @@ public:
         transportSource.stop();
         transportSource.setSource(nullptr);
         readerSource.reset();
+        deviceManager.removeAudioCallback(this);
+        deviceManager.removeAudioCallback(this);
         recordingWorker.stop();
         shutdownAudio();
     }
@@ -419,13 +423,11 @@ public:
         stereoPeakMeter.publish(blockPeakLeft, blockPeakRight);
     }
 
-    void audioDeviceIOCallbackWithContext(const float* const* inputChannelData,
-        int numInputChannels, float* const* outputChannelData, int numOutputChannels,
-        int numSamples, const juce::AudioIODeviceCallbackContext& context) override
+    void audioDeviceIOCallback(const float* const* inputChannelData,
+        int numInputChannels, float* const* outputChannelData,
+        int numOutputChannels, int numSamples) override
     {
-        juce::AudioAppComponent::audioDeviceIOCallbackWithContext(
-            inputChannelData, numInputChannels, outputChannelData, numOutputChannels,
-            numSamples, context);
+        juce::ignoreUnused(outputChannelData, numOutputChannels);
         if (numSamples <= 0 || numInputChannels <= 0 || inputChannelData == nullptr
             || inputChannelData[0] == nullptr)
             return;
@@ -434,6 +436,9 @@ public:
             ? inputChannelData[1] : left;
         (void) recordingWorker.push(left, right, static_cast<std::size_t>(numSamples));
     }
+
+    void audioDeviceAboutToStart(juce::AudioIODevice*) override {}
+    void audioDeviceStopped() override {}
 
     void releaseResources() override
     {
@@ -522,6 +527,12 @@ public:
     }
 
 private:
+    void startAudioWithInput()
+    {
+        juce::AudioAppComponent::setAudioChannels(2, 2);
+        deviceManager.addAudioCallback(this);
+    }
+
     void toggleRecording()
     {
         if (recordingWorker.isRecording())
@@ -540,7 +551,7 @@ private:
             return;
         }
 
-        const auto* device = deviceManager.getCurrentAudioDevice();
+        auto* device = deviceManager.getCurrentAudioDevice();
         if (device == nullptr || device->getActiveInputChannels().countNumberOfSetBits() == 0
             || device->getCurrentSampleRate() <= 0.0)
         {
@@ -560,7 +571,7 @@ private:
                 auto file = fileChooser.getResult();
                 if (file == juce::File{}) return;
                 if (file.getFileExtension().isEmpty()) file = file.withFileExtension(".wav");
-                const auto* activeDevice = safeThis->deviceManager.getCurrentAudioDevice();
+                auto* activeDevice = safeThis->deviceManager.getCurrentAudioDevice();
                 if (activeDevice == nullptr) return;
                 safeThis->recordingPath = file.getFullPathName().toStdString();
                 if (safeThis->recordingWorker.start(safeThis->recordingPath,
@@ -737,7 +748,7 @@ private:
         sourceTracks = std::move(next);
         renderPlan = std::move(candidate);
         multitrackRenderer.reset();
-        setAudioChannels(0, 2);
+        startAudioWithInput();
         rebuildArrangementView();
         updateHistoryButtons();
         refreshMixerControls();
