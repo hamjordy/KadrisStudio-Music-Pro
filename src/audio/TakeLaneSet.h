@@ -25,8 +25,6 @@ struct CompRegion
     std::size_t takeIndex { 0 };
 };
 
-// Non-owning arrangement model for selecting sections from recorded takes.
-// Mutations happen on the UI/model thread; audio rendering consumes a snapshot.
 class TakeLaneSet
 {
 public:
@@ -42,28 +40,23 @@ public:
     {
         if (!isValidRegion(region))
             return false;
-
         const auto position = std::lower_bound(regions_.begin(), regions_.end(), region.timelineStart,
             [](const CompRegion& existing, std::uint64_t start)
             {
                 return existing.timelineStart < start;
             });
-
-        if (overlaps(position, region))
+        if (overlaps(regions_, position, region))
             return false;
-
         regions_.insert(position, region);
         return true;
     }
 
-    // Replace the source take/offset (and optionally the duration) of the
-    // region beginning at timelineStart. Validation happens before mutation,
-    // so a rejected edit leaves the current comp unchanged.
+    // Replace the source take/offset (and optionally duration) of the region
+    // beginning at timelineStart. A rejected edit leaves the comp unchanged.
     [[nodiscard]] bool replaceCompRegion(CompRegion replacement)
     {
         if (!isValidRegion(replacement))
             return false;
-
         const auto existing = std::lower_bound(regions_.begin(), regions_.end(), replacement.timelineStart,
             [](const CompRegion& region, std::uint64_t start)
             {
@@ -75,7 +68,6 @@ public:
         auto updated = regions_;
         const auto index = static_cast<std::size_t>(std::distance(regions_.begin(), existing));
         updated.erase(updated.begin() + static_cast<std::ptrdiff_t>(index));
-
         const auto position = std::lower_bound(updated.begin(), updated.end(), replacement.timelineStart,
             [](const CompRegion& region, std::uint64_t start)
             {
@@ -83,7 +75,6 @@ public:
             });
         if (overlaps(updated, position, replacement))
             return false;
-
         updated.insert(position, replacement);
         regions_.swap(updated);
         return true;
@@ -108,8 +99,6 @@ public:
         std::uint64_t sourceSample { 0 };
     };
 
-    // Resolve a timeline sample to the immutable source take and source sample.
-    // Gaps intentionally return nullopt so callers can render silence there.
     [[nodiscard]] std::optional<SourcePosition> sourceAt(std::uint64_t timelineSample) const noexcept
     {
         const auto position = std::upper_bound(regions_.begin(), regions_.end(), timelineSample,
@@ -119,7 +108,6 @@ public:
             });
         if (position == regions_.begin())
             return std::nullopt;
-
         const auto& region = *std::prev(position);
         const auto offset = timelineSample - region.timelineStart;
         if (offset >= region.length)
@@ -137,37 +125,23 @@ private:
         if (region.length == 0 || region.takeIndex >= takes_.size()
             || region.timelineStart > std::numeric_limits<std::uint64_t>::max() - region.length)
             return false;
-
         const auto& take = takes_[region.takeIndex];
         return region.sourceOffset <= take.sampleCount
             && region.length <= take.sampleCount - region.sourceOffset;
-    }
-
-    using RegionIterator = std::vector<CompRegion>::const_iterator;
-
-    [[nodiscard]] static bool overlaps(RegionIterator position, const CompRegion& region) noexcept
-    {
-        return overlapsFromNeighbours(position, position == RegionIterator{} ? position : position, region);
     }
 
     [[nodiscard]] static bool overlaps(const std::vector<CompRegion>& regions,
                                        std::vector<CompRegion>::const_iterator position,
                                        const CompRegion& region) noexcept
     {
-        if (position != regions.begin())
+        if (position != regions.cbegin())
         {
             const auto& previous = *std::prev(position);
             if (previous.timelineStart + previous.length > region.timelineStart)
                 return true;
         }
-        return position != regions.end()
+        return position != regions.cend()
             && region.timelineStart + region.length > position->timelineStart;
-    }
-
-    [[nodiscard]] static bool overlapsFromNeighbours(RegionIterator, RegionIterator,
-                                                      const CompRegion&) noexcept
-    {
-        return false;
     }
 
     std::vector<TakeSource> takes_;

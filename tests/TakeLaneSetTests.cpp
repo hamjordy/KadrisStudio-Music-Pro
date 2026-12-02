@@ -5,7 +5,7 @@
 #include <iostream>
 
 #define CHECK(condition) do { if (!(condition)) { \
-    std::cerr << "CHECK failed at line " << __LINE__ << ": " #condition << '\\n'; \
+    std::cerr << "CHECK failed at line " << __LINE__ << ": " #condition << '\n'; \
     return EXIT_FAILURE; \
 } } while (false)
 
@@ -50,17 +50,14 @@ int main()
     CHECK(lanes.compRegions().size() == 2);
     CHECK(lanes.compRegions()[1].timelineStart == 20000);
 
-    // Comp editing can switch a region to another take without moving it.
     CHECK(lanes.replaceCompRegion({ 0, 6000, 12000, 1 }));
     const auto switched = lanes.sourceAt(25);
     CHECK(switched && switched->takeIndex == 1 && switched->sourceSample == 6025);
 
-    // A replacement that overlaps the next region is rejected atomically.
     CHECK(!lanes.replaceCompRegion({ 0, 6000, 21000, 1 }));
     const auto unchanged = lanes.sourceAt(25);
     CHECK(unchanged && unchanged->takeIndex == 1 && unchanged->sourceSample == 6025);
 
-    // Missing region starts and invalid source ranges are rejected.
     CHECK(!lanes.replaceCompRegion({ 1, 0, 100, 0 }));
     CHECK(!lanes.replaceCompRegion({ 0, 47999, 2, 0 }));
     return EXIT_SUCCESS;
