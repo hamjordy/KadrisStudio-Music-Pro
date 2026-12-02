@@ -567,17 +567,9 @@ private:
                 : juce::String("Recording saved with ")
                     + juce::String(static_cast<juce::int64>(droppedFrames))
                     + " dropped frames (input overload)";
-            if (recordedChannels <= 2)
-            {
-                statusLabel.setText(dropNotice, juce::dontSendNotification);
-                loadAudioFile(juce::File(path));
-            }
-            else
-            {
-                statusLabel.setText("Saved " + juce::String(static_cast<int>(recordedChannels))
-                    + "-channel WAV: " + juce::File(path).getFileName()
-                    + " (multichannel track import is next)", juce::dontSendNotification);
-            }
+            juce::ignoreUnused(recordedChannels);
+            statusLabel.setText(dropNotice, juce::dontSendNotification);
+            loadAudioFile(juce::File(path));
             return;
         }
 
@@ -679,9 +671,15 @@ private:
                     existingClip.leftSamples().size() + existingClip.rightSamples().size()) * sizeof(float);
             }
 
-        const auto channelCount = std::clamp(static_cast<int>(reader->numChannels), 1, 2);
+        const auto channelCount = static_cast<int>(reader->numChannels);
         const auto frameCount = static_cast<std::uint64_t>(reader->lengthInSamples);
-        const auto bytesPerFrame = static_cast<std::uint64_t>(channelCount * sizeof(float));
+        if (channelCount < 1 || channelCount > 32)
+        {
+            statusLabel.setText("Import supports audio files with 1 to 32 channels",
+                                juce::dontSendNotification);
+            return;
+        }
+        const auto bytesPerFrame = static_cast<std::uint64_t>(channelCount) * sizeof(float);
         if (frameCount == 0 || existingBytes > maximumImportBytes
             || frameCount > (maximumImportBytes - existingBytes) / bytesPerFrame
             || frameCount > static_cast<std::uint64_t>(std::numeric_limits<int>::max()))
@@ -691,42 +689,88 @@ private:
             return;
         }
 
-        juce::AudioBuffer<float> decoded(channelCount, static_cast<int>(frameCount));
-        if (!reader->read(&decoded, 0, static_cast<int>(frameCount), 0, true, channelCount > 1))
+        std::vector<kadris::audio::OwnedAudioTrack> importedTracks;
+        std::vector<juce::String> importedNames;
+        if (channelCount <= 2)
         {
-            statusLabel.setText("Could not decode the selected audio file",
-                                juce::dontSendNotification);
-            return;
+            juce::AudioBuffer<float> decoded(channelCount, static_cast<int>(frameCount));
+            if (!reader->read(&decoded, 0, static_cast<int>(frameCount), 0, true, channelCount > 1))
+            {
+                statusLabel.setText("Could not decode the selected audio file",
+                                    juce::dontSendNotification);
+                return;
+            }
+
+            auto audioSource = std::make_shared<kadris::audio::SharedAudioSource>();
+            audioSource->left.assign(decoded.getReadPointer(0),
+                                     decoded.getReadPointer(0) + static_cast<int>(frameCount));
+            if (channelCount > 1)
+                audioSource->right.assign(decoded.getReadPointer(1),
+                                          decoded.getReadPointer(1) + static_cast<int>(frameCount));
+
+            kadris::audio::OwnedAudioClip clip;
+            clip.sharedSource = std::move(audioSource);
+            clip.length = frameCount;
+            kadris::audio::OwnedAudioTrack track;
+            track.clips.push_back(std::move(clip));
+            importedTracks.push_back(std::move(track));
+            importedNames.push_back(file.getFileNameWithoutExtension());
+        }
+        else
+        {
+            // AudioFormatReader exposes each source channel through readSamples().
+            // Read one channel at a time to keep peak decode memory bounded.
+            std::vector<int*> destinations(static_cast<std::size_t>(channelCount), nullptr);
+            std::vector<int> rawSamples(static_cast<std::size_t>(frameCount));
+            for (int channel = 0; channel < channelCount; ++channel)
+            {
+                std::fill(destinations.begin(), destinations.end(), nullptr);
+                destinations[static_cast<std::size_t>(channel)] = rawSamples.data();
+                if (!reader->readSamples(destinations.data(), channelCount, 0, 0,
+                                         static_cast<int>(frameCount)))
+                {
+                    statusLabel.setText("Could not decode channel " + juce::String(channel + 1),
+                                        juce::dontSendNotification);
+                    return;
+                }
+
+                auto audioSource = std::make_shared<kadris::audio::SharedAudioSource>();
+                audioSource->left.resize(static_cast<std::size_t>(frameCount));
+                constexpr double intToFloatScale = 1.0 / 2147483648.0;
+                for (std::size_t sample = 0; sample < rawSamples.size(); ++sample)
+                    audioSource->left[sample] = static_cast<float>(
+                        static_cast<double>(rawSamples[sample]) * intToFloatScale);
+
+                kadris::audio::OwnedAudioClip clip;
+                clip.sharedSource = std::move(audioSource);
+                clip.length = frameCount;
+                kadris::audio::OwnedAudioTrack track;
+                track.clips.push_back(std::move(clip));
+                importedTracks.push_back(std::move(track));
+                importedNames.push_back(file.getFileNameWithoutExtension()
+                    + " - Ch " + juce::String(channel + 1));
+            }
         }
 
-        kadris::audio::OwnedAudioClip clip;
-        // Imported media is immutable and shared by every clip region. Undo/Redo
-        // snapshots therefore copy only clip metadata and this shared pointer.
-        auto audioSource = std::make_shared<kadris::audio::SharedAudioSource>();
-        audioSource->left.assign(decoded.getReadPointer(0),
-                                 decoded.getReadPointer(0) + static_cast<int>(frameCount));
-        if (channelCount > 1)
-            audioSource->right.assign(decoded.getReadPointer(1),
-                                      decoded.getReadPointer(1) + static_cast<int>(frameCount));
-        clip.sharedSource = std::move(audioSource);
-        clip.length = frameCount;
-
-        kadris::audio::OwnedAudioTrack track;
-        track.clips.push_back(std::move(clip));
-        sourceTracks.push_back(std::move(track));
-        trackNames.push_back(file.getFileNameWithoutExtension());
-        editHistory.clear();
-        updateHistoryButtons();
-
-        auto candidate = std::make_unique<kadris::audio::MultitrackRenderPlan>(sourceTracks);
+        auto nextTracks = sourceTracks;
+        nextTracks.insert(nextTracks.end(),
+                          std::make_move_iterator(importedTracks.begin()),
+                          std::make_move_iterator(importedTracks.end()));
+        auto nextNames = trackNames;
+        nextNames.insert(nextNames.end(), importedNames.begin(), importedNames.end());
+        auto candidate = std::make_unique<kadris::audio::MultitrackRenderPlan>(nextTracks);
         if (!candidate->isValid())
         {
-            sourceTracks.pop_back();
-            trackNames.pop_back();
-            statusLabel.setText("Import rejected: " + juce::String(candidate->validationError()->c_str()),
-                                juce::dontSendNotification);
+            statusLabel.setText("Import rejected: "
+                + juce::String(candidate->validationError()->c_str()),
+                juce::dontSendNotification);
             return;
         }
+
+        sourceTracks = std::move(nextTracks);
+        trackNames = std::move(nextNames);
+        editHistory.clear();
+        updateHistoryButtons();
 
         // Quiesce the device callback before replacing plan storage. This safe
         // initial implementation restarts audio I/O on import.
