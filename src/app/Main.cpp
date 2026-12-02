@@ -1019,7 +1019,7 @@ private:
             statusLabel.setText("Import rejected: "
                 + juce::String(candidate->validationError()->c_str()),
                 juce::dontSendNotification);
-            return;
+            return false;
         }
 
         sourceTracks = std::move(nextTracks);
