@@ -150,6 +150,13 @@ if(BUILD_TESTING)
     target_compile_features(MultiChannelWavFileWriterTests PRIVATE cxx_std_20)
     add_test(NAME MultiChannelWavFileWriterTests COMMAND MultiChannelWavFileWriterTests)
 
+    add_executable(MultiChannelRecordingWorkerTests
+        tests/MultiChannelRecordingWorkerTests.cpp
+    )
+    target_include_directories(MultiChannelRecordingWorkerTests PRIVATE src)
+    target_compile_features(MultiChannelRecordingWorkerTests PRIVATE cxx_std_20)
+    add_test(NAME MultiChannelRecordingWorkerTests COMMAND MultiChannelRecordingWorkerTests)
+
     add_executable(TrackPeakMeterBankTests
         tests/TrackPeakMeterBankTests.cpp
     )
