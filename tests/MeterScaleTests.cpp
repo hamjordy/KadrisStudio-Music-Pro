@@ -10,7 +10,7 @@ void expect(bool condition, const char* message)
 {
     if (!condition)
     {
-        std::cerr << "FAILED: " << message << '\\n';
+        std::cerr << "FAILED: " << message << '\n';
         std::exit(EXIT_FAILURE);
     }
 }
@@ -31,6 +31,6 @@ int main()
     expect(amplitudeToMeterPosition(NAN) == 0.0f,
            "non-finite amplitude is treated as silence");
 
-    std::cout << "All MeterScale tests passed.\\n";
+    std::cout << "All MeterScale tests passed.\n";
     return EXIT_SUCCESS;
 }
