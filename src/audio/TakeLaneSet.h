@@ -40,32 +40,52 @@ public:
 
     [[nodiscard]] bool addCompRegion(CompRegion region)
     {
-        if (region.length == 0 || region.takeIndex >= takes_.size()
-            || region.timelineStart > std::numeric_limits<std::uint64_t>::max() - region.length)
+        if (!isValidRegion(region))
             return false;
 
-        const auto& take = takes_[region.takeIndex];
-        if (region.sourceOffset > take.sampleCount
-            || region.length > take.sampleCount - region.sourceOffset)
-            return false;
-
-        const auto end = region.timelineStart + region.length;
         const auto position = std::lower_bound(regions_.begin(), regions_.end(), region.timelineStart,
             [](const CompRegion& existing, std::uint64_t start)
             {
                 return existing.timelineStart < start;
             });
 
-        if (position != regions_.begin())
-        {
-            const auto& previous = *std::prev(position);
-            if (previous.timelineStart + previous.length > region.timelineStart)
-                return false;
-        }
-        if (position != regions_.end() && end > position->timelineStart)
+        if (overlaps(position, region))
             return false;
 
         regions_.insert(position, region);
+        return true;
+    }
+
+    // Replace the source take/offset (and optionally the duration) of the
+    // region beginning at timelineStart. Validation happens before mutation,
+    // so a rejected edit leaves the current comp unchanged.
+    [[nodiscard]] bool replaceCompRegion(CompRegion replacement)
+    {
+        if (!isValidRegion(replacement))
+            return false;
+
+        const auto existing = std::lower_bound(regions_.begin(), regions_.end(), replacement.timelineStart,
+            [](const CompRegion& region, std::uint64_t start)
+            {
+                return region.timelineStart < start;
+            });
+        if (existing == regions_.end() || existing->timelineStart != replacement.timelineStart)
+            return false;
+
+        auto updated = regions_;
+        const auto index = static_cast<std::size_t>(std::distance(regions_.begin(), existing));
+        updated.erase(updated.begin() + static_cast<std::ptrdiff_t>(index));
+
+        const auto position = std::lower_bound(updated.begin(), updated.end(), replacement.timelineStart,
+            [](const CompRegion& region, std::uint64_t start)
+            {
+                return region.timelineStart < start;
+            });
+        if (overlaps(updated, position, replacement))
+            return false;
+
+        updated.insert(position, replacement);
+        regions_.swap(updated);
         return true;
     }
 
@@ -112,6 +132,44 @@ public:
     [[nodiscard]] static constexpr std::size_t invalidIndex = std::numeric_limits<std::size_t>::max();
 
 private:
+    [[nodiscard]] bool isValidRegion(const CompRegion& region) const noexcept
+    {
+        if (region.length == 0 || region.takeIndex >= takes_.size()
+            || region.timelineStart > std::numeric_limits<std::uint64_t>::max() - region.length)
+            return false;
+
+        const auto& take = takes_[region.takeIndex];
+        return region.sourceOffset <= take.sampleCount
+            && region.length <= take.sampleCount - region.sourceOffset;
+    }
+
+    using RegionIterator = std::vector<CompRegion>::const_iterator;
+
+    [[nodiscard]] static bool overlaps(RegionIterator position, const CompRegion& region) noexcept
+    {
+        return overlapsFromNeighbours(position, position == RegionIterator{} ? position : position, region);
+    }
+
+    [[nodiscard]] static bool overlaps(const std::vector<CompRegion>& regions,
+                                       std::vector<CompRegion>::const_iterator position,
+                                       const CompRegion& region) noexcept
+    {
+        if (position != regions.begin())
+        {
+            const auto& previous = *std::prev(position);
+            if (previous.timelineStart + previous.length > region.timelineStart)
+                return true;
+        }
+        return position != regions.end()
+            && region.timelineStart + region.length > position->timelineStart;
+    }
+
+    [[nodiscard]] static bool overlapsFromNeighbours(RegionIterator, RegionIterator,
+                                                      const CompRegion&) noexcept
+    {
+        return false;
+    }
+
     std::vector<TakeSource> takes_;
     std::vector<CompRegion> regions_;
 };
