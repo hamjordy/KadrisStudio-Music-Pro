@@ -657,15 +657,16 @@ private:
                 return;
             }
 
-            int imported = 0;
-            for (const auto& path : completedPaths)
-                if (!path.empty())
+            int attached = 0;
+            for (std::size_t track = 0; track < completedPaths.size(); ++track)
+                if (!completedPaths[track].empty())
                 {
-                    loadAudioFile(juce::File(path));
-                    ++imported;
+                    if (loadAudioFile(juce::File(completedPaths[track]),
+                                      static_cast<int>(track)))
+                        ++attached;
                 }
             const auto notice = droppedFrames == 0
-                ? juce::String("Saved ") + juce::String(imported) + " separate track recordings"
+                ? juce::String("Attached recordings to ") + juce::String(attached) + " existing tracks"
                 : juce::String("Saved track recordings with ")
                     + juce::String(static_cast<juce::int64>(droppedFrames))
                     + " dropped frames";
@@ -864,17 +865,17 @@ private:
             });
     }
 
-    void loadAudioFile(const juce::File& file)
+    bool loadAudioFile(const juce::File& file, int targetTrackIndex = -1)
     {
         if (!file.existsAsFile())
-            return;
+            return false;
 
         std::unique_ptr<juce::AudioFormatReader> reader(formatManager.createReaderFor(file));
         if (reader == nullptr)
         {
             statusLabel.setText("Could not read the selected audio file",
                                 juce::dontSendNotification);
-            return;
+            return false;
         }
 
         const auto device = deviceManager.getCurrentAudioDevice();
@@ -883,7 +884,7 @@ private:
         {
             statusLabel.setText("Import requires the file sample rate to match the active device rate",
                                 juce::dontSendNotification);
-            return;
+            return false;
         }
 
         constexpr std::uint64_t maximumImportBytes = 256ull * 1024ull * 1024ull;
@@ -907,7 +908,7 @@ private:
         {
             statusLabel.setText("Import supports audio files with 1 to 32 channels",
                                 juce::dontSendNotification);
-            return;
+            return false;
         }
         const auto bytesPerFrame = static_cast<std::uint64_t>(channelCount) * sizeof(float);
         if (frameCount == 0 || existingBytes > maximumImportBytes
@@ -916,7 +917,7 @@ private:
         {
             statusLabel.setText("Audio file is empty or the project exceeds the 256 MiB decoded-media limit",
                                 juce::dontSendNotification);
-            return;
+            return false;
         }
 
         std::vector<kadris::audio::OwnedAudioTrack> importedTracks;
@@ -928,7 +929,7 @@ private:
             {
                 statusLabel.setText("Could not decode the selected audio file",
                                     juce::dontSendNotification);
-                return;
+                return false;
             }
 
             auto audioSource = std::make_shared<kadris::audio::SharedAudioSource>();
@@ -961,7 +962,7 @@ private:
                 {
                     statusLabel.setText("Could not decode channel " + juce::String(channel + 1),
                                         juce::dontSendNotification);
-                    return;
+                    return false;
                 }
 
                 auto audioSource = std::make_shared<kadris::audio::SharedAudioSource>();
@@ -984,11 +985,34 @@ private:
 
         const auto importedTrackCount = importedNames.size();
         auto nextTracks = sourceTracks;
-        nextTracks.insert(nextTracks.end(),
-                          std::make_move_iterator(importedTracks.begin()),
-                          std::make_move_iterator(importedTracks.end()));
         auto nextNames = trackNames;
-        nextNames.insert(nextNames.end(), importedNames.begin(), importedNames.end());
+        if (targetTrackIndex >= 0)
+        {
+            // Per-track recording produces one mono file. Attach its clip to
+            // the armed destination track at that track's current end.
+            if (importedTracks.size() != 1
+                || static_cast<std::size_t>(targetTrackIndex) >= nextTracks.size()
+                || importedTracks.front().clips.size() != 1)
+            {
+                statusLabel.setText("Recorded audio could not be attached to its original track",
+                                    juce::dontSendNotification);
+                return false;
+            }
+            auto& destination = nextTracks[static_cast<std::size_t>(targetTrackIndex)];
+            auto& clip = importedTracks.front().clips.front();
+            std::uint64_t trackEnd = 0;
+            for (const auto& existingClip : destination.clips)
+                trackEnd = std::max(trackEnd, existingClip.timelineStart + existingClip.length);
+            clip.timelineStart = trackEnd;
+            destination.clips.push_back(std::move(clip));
+        }
+        else
+        {
+            nextTracks.insert(nextTracks.end(),
+                              std::make_move_iterator(importedTracks.begin()),
+                              std::make_move_iterator(importedTracks.end()));
+            nextNames.insert(nextNames.end(), importedNames.begin(), importedNames.end());
+        }
         auto candidate = std::make_unique<kadris::audio::MultitrackRenderPlan>(nextTracks);
         if (!candidate->isValid())
         {
@@ -1017,11 +1041,15 @@ private:
 
         rebuildArrangementView(reader->sampleRate);
 
-        statusLabel.setText("Imported " + juce::String(static_cast<int>(importedTrackCount))
-                            + (importedTrackCount == 1 ? " track: " : " separate tracks: ")
-                            + file.getFileName() + "  |  "
-                            + juce::String(reader->sampleRate, 0) + " Hz",
-                            juce::dontSendNotification);
+        statusLabel.setText(targetTrackIndex >= 0
+            ? "Recording attached to " + trackNames[static_cast<std::size_t>(targetTrackIndex)]
+                + " at the end of its existing clips"
+            : "Imported " + juce::String(static_cast<int>(importedTrackCount))
+                + (importedTrackCount == 1 ? " track: " : " separate tracks: ")
+                + file.getFileName() + "  |  "
+                + juce::String(reader->sampleRate, 0) + " Hz",
+            juce::dontSendNotification);
+        return true;
     }
 
     void rebuildArrangementView(double requestedRate = 0.0)
