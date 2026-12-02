@@ -1,4 +1,7 @@
+#include "audio/MultitrackMixer.h"
 #include "audio/TrackPeakMeterBank.h"
+
+#include <array>
 
 #include <cmath>
 #include <cstdlib>
@@ -44,6 +47,25 @@ int main()
     expect(meters.readAndResetLeft(2) == 0.0f
            && meters.readAndResetRight(2) == 0.0f,
            "reset clears every track meter");
+
+    std::array<float, 4> clipA { 0.2f, 0.4f, 0.3f, 0.1f };
+    std::array<float, 4> clipB { 0.1f, 0.2f, 0.1f, 0.1f };
+    const ClipAudioView clipsA[] { { clipA.data(), nullptr, clipA.size(), 0, 0, clipA.size(), 1.0f } };
+    const ClipAudioView clipsB[] { { clipB.data(), nullptr, clipB.size(), 0, 0, clipB.size(), 1.0f } };
+    const TrackAudioView tracks[] {
+        { clipsA, 1.0f, false, false, 0.0f },
+        { clipsB, 2.0f, false, false, 0.0f }
+    };
+    std::array<float, 4> outputLeft {};
+    std::array<float, 4> outputRight {};
+    TrackPeakMeterBank mixMeters;
+    MultitrackMixer::render(0, tracks, { outputLeft, outputRight }, 1.0f, &mixMeters);
+    expect(std::abs(mixMeters.readAndResetLeft(0) - 0.4f) < 0.0001f,
+           "mixer publishes the first track's post-fader peak");
+    expect(std::abs(mixMeters.readAndResetLeft(1) - 0.4f) < 0.0001f,
+           "mixer publishes the second track's post-fader peak");
+    expect(std::abs(outputLeft[0] - 0.4f) < 0.0001f,
+           "track meter calculation does not change the summed output");
 
     std::cout << "All TrackPeakMeterBank tests passed.\\n";
     return EXIT_SUCCESS;
