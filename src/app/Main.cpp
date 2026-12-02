@@ -311,6 +311,16 @@ public:
         addAndMakeVisible(trackGainLabel);
         addAndMakeVisible(trackGainSlider);
         addAndMakeVisible(trackPanSlider);
+        outputRoutingLabel.setText("Output", juce::dontSendNotification);
+        outputRoutingLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(205, 207, 220));
+        outputRoutingBox.addItem("Stereo", 1);
+        outputRoutingBox.addItem("Left", 2);
+        outputRoutingBox.addItem("Right", 3);
+        outputRoutingBox.setSelectedId(1, juce::dontSendNotification);
+        outputRoutingBox.setEnabled(false);
+        addAndMakeVisible(outputRoutingLabel);
+        addAndMakeVisible(outputRoutingBox);
+        outputRoutingBox.onChange = [this] { applySelectedTrackOutputRouting(); };
         addAndMakeVisible(masterGainSlider);
         addAndMakeVisible(muteButton);
         addAndMakeVisible(soloButton);
@@ -521,8 +531,10 @@ public:
         auto mixerArea = area.removeFromTop(34);
         trackGainLabel.setBounds(mixerArea.removeFromLeft(88));
         trackGainSlider.setBounds(mixerArea.removeFromLeft(190));
-        trackPanSlider.setBounds(mixerArea.removeFromLeft(150));
-        masterGainSlider.setBounds(mixerArea.removeFromLeft(150));
+        trackPanSlider.setBounds(mixerArea.removeFromLeft(140));
+        outputRoutingLabel.setBounds(mixerArea.removeFromLeft(52));
+        outputRoutingBox.setBounds(mixerArea.removeFromLeft(92));
+        masterGainSlider.setBounds(mixerArea.removeFromLeft(130));
         mixerArea.removeFromLeft(6);
         muteButton.setBounds(mixerArea.removeFromLeft(70));
         mixerArea.removeFromLeft(6);
@@ -917,12 +929,14 @@ private:
             && static_cast<std::size_t>(selectedMixerTrack) < sourceTracks.size();
         trackGainSlider.setEnabled(valid);
         trackPanSlider.setEnabled(valid);
+        outputRoutingBox.setEnabled(valid);
         muteButton.setEnabled(valid);
         soloButton.setEnabled(valid);
         if (!valid)
         {
             trackGainSlider.setValue(1.0, juce::dontSendNotification);
             trackPanSlider.setValue(0.0, juce::dontSendNotification);
+            outputRoutingBox.setSelectedId(1, juce::dontSendNotification);
             muteButton.setToggleState(false, juce::dontSendNotification);
             soloButton.setToggleState(false, juce::dontSendNotification);
             return;
@@ -930,6 +944,8 @@ private:
         const auto& track = sourceTracks[static_cast<std::size_t>(selectedMixerTrack)];
         trackGainSlider.setValue(track.gain, juce::dontSendNotification);
         trackPanSlider.setValue(track.pan, juce::dontSendNotification);
+        outputRoutingBox.setSelectedId(static_cast<int>(track.outputRouting) + 1,
+                                       juce::dontSendNotification);
         muteButton.setToggleState(track.muted, juce::dontSendNotification);
         soloButton.setToggleState(track.solo, juce::dontSendNotification);
     }
@@ -953,6 +969,28 @@ private:
         next[static_cast<std::size_t>(selectedMixerTrack)].pan = static_cast<float>(trackPanSlider.getValue());
         if (publishEditedTracks(std::move(next), true))
             statusLabel.setText("Track pan updated", juce::dontSendNotification);
+        refreshMixerControls();
+    }
+
+    void applySelectedTrackOutputRouting()
+    {
+        if (selectedMixerTrack < 0
+            || static_cast<std::size_t>(selectedMixerTrack) >= sourceTracks.size())
+            return;
+
+        const auto selectedId = outputRoutingBox.getSelectedId();
+        if (selectedId < 1 || selectedId > 3)
+            return;
+
+        auto next = sourceTracks;
+        next[static_cast<std::size_t>(selectedMixerTrack)].outputRouting =
+            static_cast<kadris::audio::TrackOutputRouting>(selectedId - 1);
+        if (publishEditedTracks(std::move(next), true))
+        {
+            const auto routeName = outputRoutingBox.getText();
+            statusLabel.setText("Track output routed to " + routeName,
+                                juce::dontSendNotification);
+        }
         refreshMixerControls();
     }
 
@@ -1072,6 +1110,8 @@ private:
     kadris::audio::MultiChannelRecordingWorker multiChannelRecordingWorker;
     std::string recordingPath;
     juce::TextButton muteButton, soloButton;
+    juce::Label outputRoutingLabel;
+    juce::ComboBox outputRoutingBox;
     juce::Slider trackGainSlider, trackPanSlider, masterGainSlider;
     std::atomic<float> masterGain { 1.0f };
     juce::Label trackGainLabel, statusLabel;
