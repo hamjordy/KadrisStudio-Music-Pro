@@ -34,7 +34,7 @@ int main()
     count = compactInputChannels(tooMany.data(), tooMany.size(), compacted);
     expect(count == compacted.size(), "input compaction must respect fixed capacity");
 
-    count = compactInputChannels<const float*>(nullptr, 5, compacted);
+    count = compactInputChannels(nullptr, 5, compacted);
     expect(count == 0, "null input channel arrays must return no channels");
     expect(compacted[0] == nullptr && compacted[1] == nullptr && compacted[2] == nullptr,
            "output pointer buffer must be cleared on every call");
