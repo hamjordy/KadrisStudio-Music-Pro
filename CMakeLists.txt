@@ -157,6 +157,13 @@ if(BUILD_TESTING)
     target_compile_features(MultiChannelRecordingWorkerTests PRIVATE cxx_std_20)
     add_test(NAME MultiChannelRecordingWorkerTests COMMAND MultiChannelRecordingWorkerTests)
 
+    add_executable(CompactInputChannelsTests
+        tests/CompactInputChannelsTests.cpp
+    )
+    target_include_directories(CompactInputChannelsTests PRIVATE src)
+    target_compile_features(CompactInputChannelsTests PRIVATE cxx_std_20)
+    add_test(NAME CompactInputChannelsTests COMMAND CompactInputChannelsTests)
+
     add_executable(TrackPeakMeterBankTests
         tests/TrackPeakMeterBankTests.cpp
     )
