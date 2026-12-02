@@ -54,6 +54,11 @@ struct OwnedAudioTrack
     bool solo { false };
     float pan { 0.0f };
     TrackOutputRouting outputRouting { TrackOutputRouting::stereoMaster };
+
+    // Per-track recording state; hardware input indices are zero-based in
+    // the compact list of enabled device inputs.
+    bool recordingArmed { false };
+    std::size_t recordingInput { 0 };
 };
 
 
