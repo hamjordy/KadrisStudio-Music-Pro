@@ -122,6 +122,13 @@ if(BUILD_TESTING)
     target_compile_features(MeterScaleTests PRIVATE cxx_std_20)
     add_test(NAME MeterScaleTests COMMAND MeterScaleTests)
 
+    add_executable(StereoRecordingFifoTests
+        tests/StereoRecordingFifoTests.cpp
+    )
+    target_include_directories(StereoRecordingFifoTests PRIVATE src)
+    target_compile_features(StereoRecordingFifoTests PRIVATE cxx_std_20)
+    add_test(NAME StereoRecordingFifoTests COMMAND StereoRecordingFifoTests)
+
     add_executable(TrackPeakMeterBankTests
         tests/TrackPeakMeterBankTests.cpp
     )
