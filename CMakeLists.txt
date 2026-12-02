@@ -184,4 +184,11 @@ if(BUILD_TESTING)
     target_include_directories(TrackPeakMeterBankTests PRIVATE src)
     target_compile_features(TrackPeakMeterBankTests PRIVATE cxx_std_20)
     add_test(NAME TrackPeakMeterBankTests COMMAND TrackPeakMeterBankTests)
+
+    add_executable(TakeLaneSetTests
+        tests/TakeLaneSetTests.cpp
+    )
+    target_include_directories(TakeLaneSetTests PRIVATE src)
+    target_compile_features(TakeLaneSetTests PRIVATE cxx_std_20)
+    add_test(NAME TakeLaneSetTests COMMAND TakeLaneSetTests)
 endif()
