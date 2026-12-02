@@ -760,7 +760,8 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::TextButton openButton, playButton, pauseButton, stopButton, splitButton, undoButton, redoButton;
     juce::TextButton muteButton, soloButton;
-    juce::Slider trackGainSlider;
+    juce::Slider trackGainSlider, trackPanSlider, masterGainSlider;
+    std::atomic<float> masterGain { 1.0f };
     juce::Label trackGainLabel, statusLabel;
     int selectedMixerTrack { -1 };
     std::unique_ptr<juce::AudioDeviceSelectorComponent> deviceSelector;
