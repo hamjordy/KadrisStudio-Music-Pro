@@ -1,7 +1,8 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../audio/MultitrackBlockRenderer.h"
 #include "../audio/MultitrackRenderPlan.h"
-#include "../audio/StereoPeakMeter.h"\n#include "../audio/MeterScale.h"
+#include "../audio/StereoPeakMeter.h"
+#include "../audio/MeterScale.h"
 #include "../timeline/WaveformPeaks.h"
 #include "../timeline/EditHistory.h"
 
@@ -87,7 +88,8 @@ public:
                 g.setColour(juce::Colour::fromRGB(48,49,61));
                 g.fillRoundedRectangle(meterBounds.toFloat(), 2.0f);
                 const auto level = ti < trackLevels.size() ? trackLevels[ti][channel] : 0.0f;
-                const auto meterPosition = kadris::audio::amplitudeToMeterPosition(level);\n                const auto fillWidth = static_cast<int>(std::round(meterWidth * meterPosition));
+                const auto meterPosition = kadris::audio::amplitudeToMeterPosition(level);
+                const auto fillWidth = static_cast<int>(std::round(meterWidth * meterPosition));
                 if (fillWidth > 0) {
                     g.setColour(level >= 0.95f ? juce::Colour::fromRGB(235,75,85)
                         : level >= 0.75f ? juce::Colour::fromRGB(232,174,75)
@@ -229,7 +231,8 @@ private:
         auto bar = bounds.reduced(0, 2);
         g.setColour(juce::Colour::fromRGB(48, 49, 61));
         g.fillRect(bar);
-        const auto meterPosition = kadris::audio::amplitudeToMeterPosition(level);\n        const auto width = static_cast<int>(std::round(bar.getWidth() * meterPosition));
+        const auto meterPosition = kadris::audio::amplitudeToMeterPosition(level);
+        const auto width = static_cast<int>(std::round(bar.getWidth() * meterPosition));
         if (width > 0)
         {
             g.setColour(level >= 0.95f ? juce::Colour::fromRGB(235, 75, 85)
@@ -237,7 +240,8 @@ private:
                 : juce::Colour::fromRGB(91, 190, 145));
             g.fillRect(bar.withWidth(width));
         }
-        const auto peakX = bar.getX() + static_cast<int>(std::round(bar.getWidth()\n            * kadris::audio::amplitudeToMeterPosition(peak)));
+        const auto peakX = bar.getX() + static_cast<int>(std::round(bar.getWidth()
+            * kadris::audio::amplitudeToMeterPosition(peak)));
         g.setColour(juce::Colour::fromRGB(245, 245, 250));
         g.drawVerticalLine(std::clamp(peakX, bar.getX(), bar.getRight()),
                            static_cast<float>(bar.getY()), static_cast<float>(bar.getBottom()));
