@@ -265,6 +265,17 @@ public:
         openButton.setButtonText("Import audio track");
         recordButton.setButtonText("Record");
         recordButton.setColour(juce::TextButton::buttonColourId, juce::Colour::fromRGB(150, 45, 65));
+        recordingInputLabel.setText("Record input", juce::dontSendNotification);
+        recordingInputLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(205, 207, 220));
+        recordingInputBox.addItem("All enabled inputs", 1);
+        for (int input = 1; input <= 32; ++input)
+            recordingInputBox.addItem("Input " + juce::String(input), input + 1);
+        recordingInputBox.setSelectedId(1, juce::dontSendNotification);
+        recordingInputBox.onChange = [this]
+        {
+            recordingInputSelection.store(recordingInputBox.getSelectedId() - 1,
+                                           std::memory_order_release);
+        };
         playButton.setButtonText("Play tracks");
         pauseButton.setButtonText("Pause");
         stopButton.setButtonText("Stop");
@@ -302,6 +313,8 @@ public:
 
         addAndMakeVisible(openButton);
         addAndMakeVisible(recordButton);
+        addAndMakeVisible(recordingInputLabel);
+        addAndMakeVisible(recordingInputBox);
         recordButton.onClick = [this] { toggleRecording(); };
         addAndMakeVisible(playButton);
         addAndMakeVisible(pauseButton);
@@ -450,9 +463,27 @@ public:
         const auto activeInputCount = kadris::audio::compactInputChannels(
             inputChannelData, static_cast<std::size_t>(numInputChannels), activeInputs);
 
-        if (activeInputCount != 0)
+        if (activeInputCount == 0)
+            return;
+
+        const auto selectedInput = recordingInputSelection.load(std::memory_order_acquire);
+        if (selectedInput == 0)
+        {
             (void) multiChannelRecordingWorker.pushPlanar(activeInputs.data(),
                 activeInputCount, static_cast<std::size_t>(numSamples));
+            return;
+        }
+
+        const std::array<std::size_t, 1> selectedIndices {
+            static_cast<std::size_t>(selectedInput - 1)
+        };
+        std::array<const float*, 1> routedInputs {};
+        const auto routedCount = kadris::audio::selectRecordingInputs(
+            activeInputs.data(), activeInputCount, selectedIndices.data(),
+            selectedIndices.size(), routedInputs);
+        if (routedCount == 1)
+            (void) multiChannelRecordingWorker.pushPlanar(routedInputs.data(), routedCount,
+                static_cast<std::size_t>(numSamples));
     }
 
     void audioDeviceAboutToStart(juce::AudioIODevice*) override {}
@@ -513,6 +544,9 @@ public:
         openButton.setBounds(transportArea.removeFromLeft(150));
         transportArea.removeFromLeft(8);
         recordButton.setBounds(transportArea.removeFromLeft(82));
+        transportArea.removeFromLeft(8);
+        recordingInputLabel.setBounds(transportArea.removeFromLeft(82));
+        recordingInputBox.setBounds(transportArea.removeFromLeft(150));
         transportArea.removeFromLeft(8);
         playButton.setBounds(transportArea.removeFromLeft(76));
         transportArea.removeFromLeft(8);
@@ -619,9 +653,16 @@ private:
                     safeThis->statusLabel.setText("Select between 1 and 32 input channels", juce::dontSendNotification);
                     return;
                 }
+                const auto selectedInput = safeThis->recordingInputSelection.load(std::memory_order_acquire);
+                const auto recordingChannels = selectedInput == 0 ? activeInputs : 1;
+                if (selectedInput > activeInputs)
+                {
+                    safeThis->statusLabel.setText("The selected input is not enabled on this device", juce::dontSendNotification);
+                    return;
+                }
                 if (safeThis->multiChannelRecordingWorker.start(safeThis->recordingPath,
                     static_cast<std::uint32_t>(std::llround(activeDevice->getCurrentSampleRate())),
-                    static_cast<std::size_t>(activeInputs)))
+                    static_cast<std::size_t>(recordingChannels)))
                 {
                     safeThis->recordButton.setButtonText("Stop recording");
                     safeThis->recordButton.setToggleState(true, juce::dontSendNotification);
@@ -1105,6 +1146,9 @@ private:
     juce::AudioTransportSource transportSource;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::TextButton openButton, recordButton, playButton, pauseButton, stopButton, splitButton, undoButton, redoButton;
+    juce::Label recordingInputLabel;
+    juce::ComboBox recordingInputBox;
+    std::atomic<int> recordingInputSelection { 0 };
     kadris::audio::MultiChannelRecordingWorker multiChannelRecordingWorker;
     std::string recordingPath;
     juce::TextButton muteButton, soloButton;
