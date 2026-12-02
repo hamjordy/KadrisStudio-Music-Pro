@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -33,7 +34,7 @@ public:
         if (thread_.joinable() || path.empty() || sampleRate == 0)
             return false;
 
-        fifo_.reset();
+        fifo_->reset();
         stopRequested_.store(false, std::memory_order_relaxed);
         accepting_.store(false, std::memory_order_relaxed);
         failed_.store(false, std::memory_order_relaxed);
@@ -56,7 +57,7 @@ public:
     {
         if (!accepting_.load(std::memory_order_acquire))
             return false;
-        return fifo_.push(left, right, frames);
+        return fifo_->push(left, right, frames);
     }
 
     // Stop the audio producer before calling stop() on the control thread.
@@ -79,7 +80,7 @@ public:
     }
     [[nodiscard]] std::size_t droppedFrames() const noexcept
     {
-        return fifo_.droppedFrames();
+        return fifo_->droppedFrames();
     }
 
 private:
@@ -101,9 +102,9 @@ private:
         std::array<float, 4096> right {};
         bool writeSucceeded = true;
         while (!stopRequested_.load(std::memory_order_acquire)
-               || fifo_.availableFrames() != 0)
+               || fifo_->availableFrames() != 0)
         {
-            const auto count = fifo_.pop(left.data(), right.data(), left.size());
+            const auto count = fifo_->pop(left.data(), right.data(), left.size());
             if (count != 0)
             {
                 if (writeSucceeded)
@@ -120,7 +121,9 @@ private:
             failed_.store(true, std::memory_order_release);
     }
 
-    StereoRecordingFifo<fifoCapacity> fifo_;
+    // Keep the 2 MiB FIFO off the UI/test thread stack (Windows stacks can be small).
+    std::unique_ptr<StereoRecordingFifo<fifoCapacity>> fifo_
+        = std::make_unique<StereoRecordingFifo<fifoCapacity>>();
     std::thread thread_;
     std::mutex lifecycleMutex_;
     std::atomic<bool> accepting_ { false };
