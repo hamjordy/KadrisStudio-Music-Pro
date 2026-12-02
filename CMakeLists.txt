@@ -122,6 +122,13 @@ if(BUILD_TESTING)
     target_compile_features(MeterScaleTests PRIVATE cxx_std_20)
     add_test(NAME MeterScaleTests COMMAND MeterScaleTests)
 
+    add_executable(WavFileWriterTests
+        tests/WavFileWriterTests.cpp
+    )
+    target_include_directories(WavFileWriterTests PRIVATE src)
+    target_compile_features(WavFileWriterTests PRIVATE cxx_std_20)
+    add_test(NAME WavFileWriterTests COMMAND WavFileWriterTests)
+
     add_executable(StereoRecordingFifoTests
         tests/StereoRecordingFifoTests.cpp
     )
