@@ -53,6 +53,7 @@ struct OwnedAudioTrack
     bool muted { false };
     bool solo { false };
     float pan { 0.0f };
+    TrackOutputRouting outputRouting { TrackOutputRouting::stereoMaster };
 };
 
 
@@ -111,6 +112,13 @@ public:
             if (!std::isfinite(track.pan) || track.pan < -1.0f || track.pan > 1.0f)
             {
                 validationError_ = "Track pan must be finite and between -1 and 1.";
+                return;
+            }
+            if (track.outputRouting != TrackOutputRouting::stereoMaster
+                && track.outputRouting != TrackOutputRouting::leftMaster
+                && track.outputRouting != TrackOutputRouting::rightMaster)
+            {
+                validationError_ = "Track output routing is not supported.";
                 return;
             }
 
@@ -174,7 +182,8 @@ public:
                 track.gain,
                 track.muted,
                 track.solo,
-                track.pan
+                track.pan,
+                track.outputRouting
             });
         }
     }
