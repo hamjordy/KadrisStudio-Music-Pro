@@ -2,6 +2,7 @@
 #include "../audio/MultitrackBlockRenderer.h"
 #include "../audio/MultitrackRenderPlan.h"
 #include "../audio/StereoPeakMeter.h"
+#include "../audio/StereoRecordingWorker.h"
 #include "../audio/MeterScale.h"
 #include "../timeline/WaveformPeaks.h"
 #include "../timeline/EditHistory.h"
@@ -258,6 +259,8 @@ public:
         formatManager.registerBasicFormats();
 
         openButton.setButtonText("Import audio track");
+        recordButton.setButtonText("Record");
+        recordButton.setColour(juce::TextButton::buttonColourId, juce::Colour::fromRGB(150, 45, 65));
         playButton.setButtonText("Play tracks");
         pauseButton.setButtonText("Pause");
         stopButton.setButtonText("Stop");
@@ -294,6 +297,8 @@ public:
         statusLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(205, 207, 220));
 
         addAndMakeVisible(openButton);
+        addAndMakeVisible(recordButton);
+        recordButton.onClick = [this] { toggleRecording(); };
         addAndMakeVisible(playButton);
         addAndMakeVisible(pauseButton);
         addAndMakeVisible(stopButton);
@@ -348,9 +353,9 @@ public:
             multitrackRenderer.reset();
         };
 
-        setAudioChannels(0, 2);
+        setAudioChannels(2, 2);
         deviceSelector = std::make_unique<juce::AudioDeviceSelectorComponent>(
-            deviceManager, 0, 0, 1, 2, false, false, true, false);
+            deviceManager, 1, 2, 1, 2, false, false, true, false);
         addAndMakeVisible(*deviceSelector);
         setSize(1100, 700);
         startTimerHz(30);
@@ -361,6 +366,7 @@ public:
         transportSource.stop();
         transportSource.setSource(nullptr);
         readerSource.reset();
+        recordingWorker.stop();
         shutdownAudio();
     }
 
@@ -411,6 +417,22 @@ public:
             rendered += chunkSize;
         }
         stereoPeakMeter.publish(blockPeakLeft, blockPeakRight);
+    }
+
+    void audioDeviceIOCallbackWithContext(const float* const* inputChannelData,
+        int numInputChannels, float* const* outputChannelData, int numOutputChannels,
+        int numSamples, const juce::AudioIODeviceCallbackContext& context) override
+    {
+        juce::AudioAppComponent::audioDeviceIOCallbackWithContext(
+            inputChannelData, numInputChannels, outputChannelData, numOutputChannels,
+            numSamples, context);
+        if (numSamples <= 0 || numInputChannels <= 0 || inputChannelData == nullptr
+            || inputChannelData[0] == nullptr)
+            return;
+        const auto* left = inputChannelData[0];
+        const auto* right = numInputChannels > 1 && inputChannelData[1] != nullptr
+            ? inputChannelData[1] : left;
+        (void) recordingWorker.push(left, right, static_cast<std::size_t>(numSamples));
     }
 
     void releaseResources() override
@@ -466,7 +488,9 @@ public:
 
         auto transportArea = area.removeFromTop(42);
         openButton.setBounds(transportArea.removeFromLeft(150));
-        transportArea.removeFromLeft(12);
+        transportArea.removeFromLeft(8);
+        recordButton.setBounds(transportArea.removeFromLeft(82));
+        transportArea.removeFromLeft(8);
         playButton.setBounds(transportArea.removeFromLeft(76));
         transportArea.removeFromLeft(8);
         pauseButton.setBounds(transportArea.removeFromLeft(76));
@@ -498,6 +522,58 @@ public:
     }
 
 private:
+    void toggleRecording()
+    {
+        if (recordingWorker.isRecording())
+        {
+            recordingWorker.stop();
+            recordButton.setButtonText("Record");
+            recordButton.setToggleState(false, juce::dontSendNotification);
+            if (recordingWorker.hasFailed())
+            {
+                statusLabel.setText("Recording stopped with a WAV write error", juce::dontSendNotification);
+                return;
+            }
+            const auto path = recordingPath;
+            statusLabel.setText("Recording saved: " + juce::File(path).getFileName(), juce::dontSendNotification);
+            loadAudioFile(juce::File(path));
+            return;
+        }
+
+        const auto* device = deviceManager.getCurrentAudioDevice();
+        if (device == nullptr || device->getActiveInputChannels().countNumberOfSetBits() == 0
+            || device->getCurrentSampleRate() <= 0.0)
+        {
+            statusLabel.setText("Select and enable an audio input before recording", juce::dontSendNotification);
+            return;
+        }
+        chooser = std::make_unique<juce::FileChooser>(
+            "Save recording", juce::File::getSpecialLocation(juce::File::userMusicDirectory)
+                .getChildFile("KadrisStudio Recording.wav"), "*.wav");
+        auto safeThis = juce::Component::SafePointer<MainComponent>(this);
+        chooser->launchAsync(juce::FileBrowserComponent::saveMode
+            | juce::FileBrowserComponent::canSelectFiles
+            | juce::FileBrowserComponent::warnAboutOverwriting,
+            [safeThis](const juce::FileChooser& fileChooser)
+            {
+                if (safeThis == nullptr) return;
+                auto file = fileChooser.getResult();
+                if (file == juce::File{}) return;
+                if (file.getFileExtension().isEmpty()) file = file.withFileExtension(".wav");
+                const auto* activeDevice = safeThis->deviceManager.getCurrentAudioDevice();
+                if (activeDevice == nullptr) return;
+                safeThis->recordingPath = file.getFullPathName().toStdString();
+                if (safeThis->recordingWorker.start(safeThis->recordingPath,
+                    static_cast<std::uint32_t>(std::llround(activeDevice->getCurrentSampleRate()))))
+                {
+                    safeThis->recordButton.setButtonText("Stop recording");
+                    safeThis->recordButton.setToggleState(true, juce::dontSendNotification);
+                    safeThis->statusLabel.setText("Recording audio input to WAV...", juce::dontSendNotification);
+                }
+                else safeThis->statusLabel.setText("Could not start WAV recording", juce::dontSendNotification);
+            });
+    }
+
     void openAudioFile()
     {
         chooser = std::make_unique<juce::FileChooser>(
@@ -607,7 +683,7 @@ private:
         shutdownAudio();
         renderPlan = std::move(candidate);
         multitrackRenderer.reset();
-        setAudioChannels(0, 2);
+        setAudioChannels(2, 2);
 
         rebuildArrangementView(reader->sampleRate);
 
@@ -888,7 +964,9 @@ private:
     std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
     juce::AudioTransportSource transportSource;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::TextButton openButton, playButton, pauseButton, stopButton, splitButton, undoButton, redoButton;
+    juce::TextButton openButton, recordButton, playButton, pauseButton, stopButton, splitButton, undoButton, redoButton;
+    kadris::audio::StereoRecordingWorker recordingWorker;
+    std::string recordingPath;
     juce::TextButton muteButton, soloButton;
     juce::Slider trackGainSlider, trackPanSlider, masterGainSlider;
     std::atomic<float> masterGain { 1.0f };
