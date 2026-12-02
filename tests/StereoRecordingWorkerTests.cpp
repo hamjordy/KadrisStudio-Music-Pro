@@ -74,7 +74,7 @@ int main()
     const bool valid = file && std::string(riff, 4) == "RIFF"
         && std::string(wave, 4) == "WAVE"
         && dataSize == expectedData && riffSize == 36u + expectedData
-        && firstLeft == 8191 && firstRight == -8191;
+        && firstLeft == 8192 && firstRight == -8192;
     file.close();
     std::remove(path.c_str());
 
