@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <utility>
 #include <span>
@@ -752,6 +753,7 @@ private:
             }
         }
 
+        const auto importedTrackCount = importedNames.size();
         auto nextTracks = sourceTracks;
         nextTracks.insert(nextTracks.end(),
                           std::make_move_iterator(importedTracks.begin()),
@@ -786,7 +788,8 @@ private:
 
         rebuildArrangementView(reader->sampleRate);
 
-        statusLabel.setText("Track " + juce::String(sourceTracks.size()) + ": "
+        statusLabel.setText("Imported " + juce::String(static_cast<int>(importedTrackCount))
+                            + (importedTrackCount == 1 ? " track: " : " separate tracks: ")
                             + file.getFileName() + "  |  "
                             + juce::String(reader->sampleRate, 0) + " Hz",
                             juce::dontSendNotification);
