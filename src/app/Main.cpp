@@ -5,6 +5,7 @@
 #include "../audio/MultiChannelRecordingWorker.h"
 #include "../audio/CompactInputChannels.h"
 #include "../audio/SelectRecordingInputs.h"
+#include "../audio/ArmedTrackInputBus.h"
 #include "../audio/MeterScale.h"
 #include "../timeline/WaveformPeaks.h"
 #include "../timeline/EditHistory.h"
@@ -304,9 +305,18 @@ public:
         trackGainLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(205, 207, 220));
         muteButton.setButtonText("Mute");
         soloButton.setButtonText("Solo");
+        recordArmButton.setButtonText("Arm");
+        recordArmButton.setClickingTogglesState(true);
+        recordingTrackInputLabel.setText("Rec input", juce::dontSendNotification);
+        recordingTrackInputLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(205, 207, 220));
+        for (int input = 1; input <= 32; ++input)
+            recordingTrackInputBox.addItem("Input " + juce::String(input), input);
+        recordingTrackInputBox.setSelectedId(1, juce::dontSendNotification);
         trackGainSlider.setEnabled(false);
         muteButton.setEnabled(false);
         soloButton.setEnabled(false);
+        recordArmButton.setEnabled(false);
+        recordingTrackInputBox.setEnabled(false);
         undoButton.setEnabled(false);
         redoButton.setEnabled(false);
         statusLabel.setText("No audio file loaded", juce::dontSendNotification);
@@ -339,6 +349,11 @@ public:
         addAndMakeVisible(masterGainSlider);
         addAndMakeVisible(muteButton);
         addAndMakeVisible(soloButton);
+        addAndMakeVisible(recordArmButton);
+        addAndMakeVisible(recordingTrackInputLabel);
+        addAndMakeVisible(recordingTrackInputBox);
+        recordArmButton.onClick = [this] { applySelectedTrackRecordingArm(); };
+        recordingTrackInputBox.onChange = [this] { applySelectedTrackRecordingInput(); };
         addAndMakeVisible(statusLabel);
         addAndMakeVisible(masterMeter);
         addAndMakeVisible(arrangementView);
@@ -572,6 +587,11 @@ public:
         muteButton.setBounds(mixerArea.removeFromLeft(70));
         mixerArea.removeFromLeft(6);
         soloButton.setBounds(mixerArea.removeFromLeft(70));
+        mixerArea.removeFromLeft(6);
+        recordArmButton.setBounds(mixerArea.removeFromLeft(64));
+        mixerArea.removeFromLeft(6);
+        recordingTrackInputLabel.setBounds(mixerArea.removeFromLeft(62));
+        recordingTrackInputBox.setBounds(mixerArea.removeFromLeft(112));
         statusLabel.setBounds(area.removeFromTop(28));
         masterMeter.setBounds(area.removeFromTop(30));
         area.removeFromTop(4);
@@ -972,6 +992,8 @@ private:
         outputRoutingBox.setEnabled(valid);
         muteButton.setEnabled(valid);
         soloButton.setEnabled(valid);
+        recordArmButton.setEnabled(valid && !multiChannelRecordingWorker.isRecording());
+        recordingTrackInputBox.setEnabled(valid && !multiChannelRecordingWorker.isRecording());
         if (!valid)
         {
             trackGainSlider.setValue(1.0, juce::dontSendNotification);
@@ -979,6 +1001,8 @@ private:
             outputRoutingBox.setSelectedId(1, juce::dontSendNotification);
             muteButton.setToggleState(false, juce::dontSendNotification);
             soloButton.setToggleState(false, juce::dontSendNotification);
+            recordArmButton.setToggleState(false, juce::dontSendNotification);
+            recordingTrackInputBox.setSelectedId(1, juce::dontSendNotification);
             return;
         }
         const auto& track = sourceTracks[static_cast<std::size_t>(selectedMixerTrack)];
@@ -988,6 +1012,37 @@ private:
                                        juce::dontSendNotification);
         muteButton.setToggleState(track.muted, juce::dontSendNotification);
         soloButton.setToggleState(track.solo, juce::dontSendNotification);
+        recordArmButton.setToggleState(track.recordingArmed, juce::dontSendNotification);
+        recordingTrackInputBox.setSelectedId(static_cast<int>(track.recordingInput) + 1,
+                                             juce::dontSendNotification);
+    }
+
+    void applySelectedTrackRecordingArm()
+    {
+        if (selectedMixerTrack < 0 || static_cast<std::size_t>(selectedMixerTrack) >= sourceTracks.size()
+            || multiChannelRecordingWorker.isRecording())
+            return;
+        auto next = sourceTracks;
+        next[static_cast<std::size_t>(selectedMixerTrack)].recordingArmed = recordArmButton.getToggleState();
+        if (publishEditedTracks(std::move(next), true))
+            statusLabel.setText(recordArmButton.getToggleState() ? "Track armed for recording" : "Track disarmed",
+                                juce::dontSendNotification);
+        refreshMixerControls();
+    }
+
+    void applySelectedTrackRecordingInput()
+    {
+        if (selectedMixerTrack < 0 || static_cast<std::size_t>(selectedMixerTrack) >= sourceTracks.size()
+            || multiChannelRecordingWorker.isRecording())
+            return;
+        const auto inputId = recordingTrackInputBox.getSelectedId();
+        if (inputId < 1 || inputId > 32)
+            return;
+        auto next = sourceTracks;
+        next[static_cast<std::size_t>(selectedMixerTrack)].recordingInput = static_cast<std::size_t>(inputId - 1);
+        if (publishEditedTracks(std::move(next), true))
+            statusLabel.setText("Track recording input assigned", juce::dontSendNotification);
+        refreshMixerControls();
     }
 
     void applySelectedTrackGain()
@@ -1152,7 +1207,9 @@ private:
     std::atomic<int> recordingInputSelection { 0 };
     kadris::audio::MultiChannelRecordingWorker multiChannelRecordingWorker;
     std::string recordingPath;
-    juce::TextButton muteButton, soloButton;
+    juce::TextButton muteButton, soloButton, recordArmButton;
+    juce::Label recordingTrackInputLabel;
+    juce::ComboBox recordingTrackInputBox;
     juce::Label outputRoutingLabel;
     juce::ComboBox outputRoutingBox;
     juce::Slider trackGainSlider, trackPanSlider, masterGainSlider;
