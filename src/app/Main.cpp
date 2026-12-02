@@ -352,7 +352,7 @@ public:
                 renderPlan->tracks(),
                 { std::span<float>(scratchLeft.data(), chunkSize),
                   std::span<float>(scratchRight.data(), chunkSize) },
-                masterGain.load(std::memory_order_acquire));
+                masterGain.load(std::memory_order_acquire), &trackPeakMeters);
 
             for (std::size_t sample = 0; sample < chunkSize; ++sample)
             {
@@ -826,6 +826,7 @@ private:
     std::array<float, 8192> scratchRight {};
     kadris::audio::MultitrackBlockRenderer multitrackRenderer;
     kadris::audio::StereoPeakMeter stereoPeakMeter;
+    kadris::audio::TrackPeakMeterBank trackPeakMeters;
     MasterMeterComponent masterMeter;
 
     juce::AudioFormatManager formatManager;
