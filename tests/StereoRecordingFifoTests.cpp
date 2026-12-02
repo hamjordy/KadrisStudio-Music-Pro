@@ -50,8 +50,16 @@ int main()
            "wrapped data remains in chronological order");
     expect(fifo.availableFrames() == 0, "returns to empty after draining");
 
+    // Oversized callback blocks must be rejected atomically and fully counted.
+    expect(!fifo.push(left.data(), right.data(), 9),
+           "rejects a block larger than FIFO capacity");
+    expect(fifo.availableFrames() == 0,
+           "oversized block does not publish partial audio");
+    expect(fifo.droppedFrames() == 11,
+           "counts every frame from a rejected oversized block");
+
     expect(!fifo.push(nullptr, right.data(), 1), "rejects missing input channel");
-    expect(fifo.droppedFrames() == 3, "counts invalid input frames");
+    expect(fifo.droppedFrames() == 12, "counts invalid input frames");
     fifo.reset();
     expect(fifo.availableFrames() == 0 && fifo.droppedFrames() == 0,
            "reset clears counters when audio is stopped");
