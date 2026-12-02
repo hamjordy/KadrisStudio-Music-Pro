@@ -151,7 +151,61 @@ private:
     bool dragging{false},trimLeft{false},trimRight{false};
 };
 
-class MainComponent final : public juce::AudioAppComponent
+class MasterMeterComponent final : public juce::Component
+{
+public:
+    void setLevels(float left, float right)
+    {
+        leftLevel = std::clamp(left, 0.0f, 1.0f);
+        rightLevel = std::clamp(right, 0.0f, 1.0f);
+        leftPeak = std::max(leftPeak, leftLevel);
+        rightPeak = std::max(rightPeak, rightLevel);
+        repaint();
+    }
+    void decayPeak()
+    {
+        leftPeak = std::max(leftLevel, leftPeak - 0.012f);
+        rightPeak = std::max(rightLevel, rightPeak - 0.012f);
+        repaint();
+    }
+    void paint(juce::Graphics& g) override
+    {
+        auto area = getLocalBounds();
+        g.setColour(juce::Colour::fromRGB(205, 207, 220));
+        g.setFont(11.0f);
+        g.drawText("MASTER", area.removeFromLeft(58), juce::Justification::centredLeft);
+        area.removeFromLeft(4);
+        drawChannel(g, area.removeFromTop(12), leftLevel, leftPeak, "L");
+        area.removeFromTop(2);
+        drawChannel(g, area.removeFromTop(12), rightLevel, rightPeak, "R");
+    }
+private:
+    static void drawChannel(juce::Graphics& g, juce::Rectangle<int> bounds,
+                            float level, float peak, const juce::String& label)
+    {
+        g.setColour(juce::Colour::fromRGB(130, 132, 148));
+        g.drawText(label, bounds.removeFromLeft(14), juce::Justification::centred);
+        auto bar = bounds.reduced(0, 2);
+        g.setColour(juce::Colour::fromRGB(48, 49, 61));
+        g.fillRect(bar);
+        const auto width = static_cast<int>(std::round(bar.getWidth() * level));
+        if (width > 0)
+        {
+            g.setColour(level >= 0.95f ? juce::Colour::fromRGB(235, 75, 85)
+                : level >= 0.75f ? juce::Colour::fromRGB(232, 174, 75)
+                : juce::Colour::fromRGB(91, 190, 145));
+            g.fillRect(bar.withWidth(width));
+        }
+        const auto peakX = bar.getX() + static_cast<int>(std::round(bar.getWidth() * peak));
+        g.setColour(juce::Colour::fromRGB(245, 245, 250));
+        g.drawVerticalLine(std::clamp(peakX, bar.getX(), bar.getRight()),
+                           static_cast<float>(bar.getY()), static_cast<float>(bar.getBottom()));
+    }
+    float leftLevel { 0.0f }, rightLevel { 0.0f };
+    float leftPeak { 0.0f }, rightPeak { 0.0f };
+};
+
+class MainComponent final : public juce::AudioAppComponent, private juce::Timer
 {
 public:
     MainComponent()
@@ -208,6 +262,7 @@ public:
         addAndMakeVisible(muteButton);
         addAndMakeVisible(soloButton);
         addAndMakeVisible(statusLabel);
+        addAndMakeVisible(masterMeter);
         addAndMakeVisible(arrangementView);
         arrangementView.onTrackSelected = [this](int trackIndex) { selectMixerTrack(trackIndex); };
         trackGainSlider.onDragEnd = [this] { applySelectedTrackGain(); };
@@ -253,6 +308,7 @@ public:
             deviceManager, 0, 0, 1, 2, false, false, true, false);
         addAndMakeVisible(*deviceSelector);
         setSize(1100, 700);
+        startTimerHz(30);
     }
 
     ~MainComponent() override
@@ -340,6 +396,14 @@ public:
 
     }
 
+    void timerCallback() override
+    {
+        const auto left = stereoPeakMeter.readAndResetLeft();
+        const auto right = stereoPeakMeter.readAndResetRight();
+        masterMeter.setLevels(left, right);
+        masterMeter.decayPeak();
+    }
+
     void resized() override
     {
         auto area = getLocalBounds().reduced(32);
@@ -370,6 +434,8 @@ public:
         mixerArea.removeFromLeft(6);
         soloButton.setBounds(mixerArea.removeFromLeft(70));
         statusLabel.setBounds(area.removeFromTop(28));
+        masterMeter.setBounds(area.removeFromTop(30));
+        area.removeFromTop(4);
         area.removeFromTop(6);
         deviceSelector->setBounds(area.removeFromBottom(174));
         area.removeFromBottom(8);
@@ -760,6 +826,7 @@ private:
     std::array<float, 8192> scratchRight {};
     kadris::audio::MultitrackBlockRenderer multitrackRenderer;
     kadris::audio::StereoPeakMeter stereoPeakMeter;
+    MasterMeterComponent masterMeter;
 
     juce::AudioFormatManager formatManager;
     std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
