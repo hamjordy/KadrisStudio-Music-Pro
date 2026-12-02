@@ -107,4 +107,11 @@ if(BUILD_TESTING)
     target_include_directories(EditHistoryTests PRIVATE src)
     target_compile_features(EditHistoryTests PRIVATE cxx_std_20)
     add_test(NAME EditHistoryTests COMMAND EditHistoryTests)
+
+    add_executable(StereoPeakMeterTests
+        tests/StereoPeakMeterTests.cpp
+    )
+    target_include_directories(StereoPeakMeterTests PRIVATE src)
+    target_compile_features(StereoPeakMeterTests PRIVATE cxx_std_20)
+    add_test(NAME StereoPeakMeterTests COMMAND StereoPeakMeterTests)
 endif()
