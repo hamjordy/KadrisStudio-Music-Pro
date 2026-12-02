@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MultitrackMixer.h"
+#include "TrackPeakMeterBank.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -20,12 +21,13 @@ public:
 
     void renderNext(std::span<const TrackAudioView> tracks,
                     StereoOutputView output,
-                    float masterGain = 1.0f) noexcept
+                    float masterGain = 1.0f,
+                    TrackPeakMeterBank* trackMeters = nullptr) noexcept
     {
         const auto frameCount = std::min(output.left.size(), output.right.size());
         MultitrackMixer::render(positionSamples_, tracks,
                                 { output.left.first(frameCount), output.right.first(frameCount) },
-                                masterGain);
+                                masterGain, trackMeters);
 
         if (frameCount > UINT64_MAX - positionSamples_)
             positionSamples_ = UINT64_MAX;
