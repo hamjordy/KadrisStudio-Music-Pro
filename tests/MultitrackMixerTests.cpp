@@ -1,0 +1,109 @@
+#include "audio/MultitrackMixer.h"
+
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+
+namespace
+{
+void expect(bool condition, const char* message)
+{
+    if (!condition)
+    {
+        std::cerr << "FAILED: " << message << '\n';
+        std::exit(EXIT_FAILURE);
+    }
+}
+
+bool near(float actual, float expected)
+{
+    return std::abs(actual - expected) < 0.0001f;
+}
+}
+
+int main()
+{
+    using namespace kadris::audio;
+
+    const std::array<float, 6> mono { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f };
+    const ClipAudioView clip { mono.data(), nullptr, mono.size(), 2, 1, 4, 1.0f };
+    const TrackAudioView track { std::span<const ClipAudioView>(&clip, 1), 1.0f, false, false };
+    std::array<float, 6> left {};
+    std::array<float, 6> right {};
+
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&track, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(left[1], 0.0f), "clip must be silent before its timeline start");
+    expect(near(left[2], 0.2f) && near(left[3], 0.3f), "source offset must be applied at clip start");
+    expect(near(left[5], 0.5f), "clip must stop at its declared length");
+    expect(near(right[3], left[3]), "mono source must be copied to both output channels");
+
+    const std::array<float, 4> a { 0.2f, 0.2f, 0.2f, 0.2f };
+    const std::array<float, 4> b { 0.3f, 0.3f, 0.3f, 0.3f };
+    const ClipAudioView clipA { a.data(), nullptr, a.size(), 0, 0, 4, 1.0f };
+    const ClipAudioView clipB { b.data(), nullptr, b.size(), 0, 0, 4, 1.0f };
+    const TrackAudioView trackA { std::span<const ClipAudioView>(&clipA, 1), 1.0f, false, false };
+    const TrackAudioView trackB { std::span<const ClipAudioView>(&clipB, 1), 0.5f, false, false };
+    const std::array<TrackAudioView, 2> twoTracks { trackA, trackB };
+    MultitrackMixer::render(0, twoTracks, { left, right });
+    expect(near(left[0], 0.35f), "overlapping tracks must sum with track gain");
+
+    auto mutedTrack = trackA;
+    mutedTrack.muted = true;
+    const std::array<TrackAudioView, 2> mutedMix { mutedTrack, trackB };
+    MultitrackMixer::render(0, mutedMix, { left, right });
+    expect(near(left[0], 0.15f), "muted tracks must contribute no samples");
+
+    auto soloTrack = trackB;
+    soloTrack.solo = true;
+    const std::array<TrackAudioView, 2> soloMix { trackA, soloTrack };
+    MultitrackMixer::render(0, soloMix, { left, right });
+    expect(near(left[0], 0.15f), "solo must exclude non-solo tracks");
+
+    auto mutedSolo = soloTrack;
+    mutedSolo.muted = true;
+    const std::array<TrackAudioView, 2> mutedSoloMix { trackA, mutedSolo };
+    MultitrackMixer::render(0, mutedSoloMix, { left, right });
+    expect(near(left[0], 0.2f), "muted solo track must not silence other audible tracks");
+
+    const std::array<float, 2> hot { 0.9f, -0.9f };
+    const ClipAudioView hotClip { hot.data(), nullptr, hot.size(), 0, 0, 2, 2.0f };
+    const TrackAudioView hotTrack { std::span<const ClipAudioView>(&hotClip, 1), 1.0f, false, false };
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&hotTrack, 1), { left, right });
+    expect(near(left[0], 1.0f) && near(left[1], -1.0f), "output must be clamped to the supported range");
+
+    const std::array<float, 2> stereoL { 0.25f, 0.5f };
+    const std::array<float, 2> stereoR { -0.25f, -0.5f };
+    const ClipAudioView stereoClip { stereoL.data(), stereoR.data(), 2, 0, 0, 2, 1.0f };
+    const TrackAudioView stereoTrack { std::span<const ClipAudioView>(&stereoClip, 1), 1.0f, false, false };
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&stereoTrack, 1), { left, right });
+    expect(near(left[0], 0.25f) && near(right[0], -0.25f), "stereo source channels must remain separate");
+
+    auto leftRoutedTrack = trackA;
+    leftRoutedTrack.outputRouting = TrackOutputRouting::leftMaster;
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&leftRoutedTrack, 1), { left, right });
+    expect(near(left[0], 0.2f) && near(right[0], 0.0f),
+           "left output routing must send audio only to the left master channel");
+
+    auto rightRoutedTrack = trackA;
+    rightRoutedTrack.outputRouting = TrackOutputRouting::rightMaster;
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&rightRoutedTrack, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(right[0], 0.2f),
+           "right output routing must send audio only to the right master channel");
+
+    const std::array<float, 4> fadeSource { 0.8f, 0.8f, 0.8f, 0.8f };
+    const ClipAudioView fadedClip {
+        fadeSource.data(), nullptr, fadeSource.size(), 0, 0, 4, 1.0f, 2, 2
+    };
+    const TrackAudioView fadedTrack {
+        std::span<const ClipAudioView>(&fadedClip, 1), 1.0f, false, false
+    };
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&fadedTrack, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(left[1], 0.4f),
+           "clip fade-in must ramp from silence to full level");
+    expect(near(left[2], 0.8f) && near(left[3], 0.0f),
+           "clip fade-out must ramp to silence at the final sample");
+
+    std::cout << "All MultitrackMixer tests passed.\n";
+    return EXIT_SUCCESS;
+}
