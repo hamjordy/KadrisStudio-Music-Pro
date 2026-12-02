@@ -4,6 +4,7 @@
 #include "../audio/StereoPeakMeter.h"
 #include "../audio/MultiChannelRecordingWorker.h"
 #include "../audio/CompactInputChannels.h"
+#include "../audio/SelectRecordingInputs.h"
 #include "../audio/MeterScale.h"
 #include "../timeline/WaveformPeaks.h"
 #include "../timeline/EditHistory.h"
