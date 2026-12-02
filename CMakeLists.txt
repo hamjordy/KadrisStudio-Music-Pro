@@ -171,6 +171,13 @@ if(BUILD_TESTING)
     target_compile_features(SelectRecordingInputsTests PRIVATE cxx_std_20)
     add_test(NAME SelectRecordingInputsTests COMMAND SelectRecordingInputsTests)
 
+    add_executable(ArmedTrackInputBusTests
+        tests/ArmedTrackInputBusTests.cpp
+    )
+    target_include_directories(ArmedTrackInputBusTests PRIVATE src)
+    target_compile_features(ArmedTrackInputBusTests PRIVATE cxx_std_20)
+    add_test(NAME ArmedTrackInputBusTests COMMAND ArmedTrackInputBusTests)
+
     add_executable(TrackPeakMeterBankTests
         tests/TrackPeakMeterBankTests.cpp
     )
