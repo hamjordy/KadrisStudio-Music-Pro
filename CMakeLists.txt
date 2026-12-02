@@ -115,6 +115,13 @@ if(BUILD_TESTING)
     target_compile_features(StereoPeakMeterTests PRIVATE cxx_std_20)
     add_test(NAME StereoPeakMeterTests COMMAND StereoPeakMeterTests)
 
+    add_executable(MeterScaleTests
+        tests/MeterScaleTests.cpp
+    )
+    target_include_directories(MeterScaleTests PRIVATE src)
+    target_compile_features(MeterScaleTests PRIVATE cxx_std_20)
+    add_test(NAME MeterScaleTests COMMAND MeterScaleTests)
+
     add_executable(TrackPeakMeterBankTests
         tests/TrackPeakMeterBankTests.cpp
     )
