@@ -72,7 +72,7 @@ int main()
     };
     expect(sample(44) == -32768 && sample(46) == 32767,
            "preserves full-scale negative and positive stereo samples");
-    expect(sample(50) == 0 && sample(52) == 0,
+    expect(sample(56) == 0 && sample(58) == 0,
            "converts non-finite samples to silence");
     expect(sample(60) == 32767 && sample(62) == -32768,
            "clips samples outside the normalized audio range");
