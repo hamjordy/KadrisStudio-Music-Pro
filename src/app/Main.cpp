@@ -1,6 +1,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../audio/MultitrackBlockRenderer.h"
 #include "../audio/MultitrackRenderPlan.h"
+#include "../audio/TakeCompRenderPlan.h"
 #include "../audio/StereoPeakMeter.h"
 #include "../audio/MultiChannelRecordingWorker.h"
 #include "../audio/CompactInputChannels.h"
