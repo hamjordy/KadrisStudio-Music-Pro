@@ -3,6 +3,7 @@
 #include "../audio/MultitrackRenderPlan.h"
 #include "../audio/StereoPeakMeter.h"
 #include "../audio/MultiChannelRecordingWorker.h"
+#include "../audio/CompactInputChannels.h"
 #include "../audio/MeterScale.h"
 #include "../timeline/WaveformPeaks.h"
 #include "../timeline/EditHistory.h"
@@ -446,11 +447,8 @@ public:
         // JUCE may leave null entries for disabled hardware inputs. Compact
         // enabled pointers without allocating on the real-time audio thread.
         std::array<const float*, kadris::audio::MultiChannelRecordingWorker::maximumChannels> activeInputs {};
-        std::size_t activeInputCount = 0;
-        for (int channel = 0; channel < numInputChannels
-             && activeInputCount < activeInputs.size(); ++channel)
-            if (inputChannelData[channel] != nullptr)
-                activeInputs[activeInputCount++] = inputChannelData[channel];
+        const auto activeInputCount = kadris::audio::compactInputChannels(
+            inputChannelData, static_cast<std::size_t>(numInputChannels), activeInputs);
 
         if (activeInputCount != 0)
             (void) multiChannelRecordingWorker.pushPlanar(activeInputs.data(),
