@@ -14,7 +14,7 @@ void expect(bool condition, const char* message)
 {
     if (!condition)
     {
-        std::cerr << "FAILED: " << message << '\\n';
+        std::cerr << "FAILED: " << message << '\n';
         std::exit(EXIT_FAILURE);
     }
 }
@@ -67,6 +67,6 @@ int main()
     expect(std::abs(outputLeft[0] - 0.4f) < 0.0001f,
            "track meter calculation does not change the summed output");
 
-    std::cout << "All TrackPeakMeterBank tests passed.\\n";
+    std::cout << "All TrackPeakMeterBank tests passed.\n";
     return EXIT_SUCCESS;
 }
