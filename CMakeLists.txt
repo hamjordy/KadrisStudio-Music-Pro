@@ -114,4 +114,11 @@ if(BUILD_TESTING)
     target_include_directories(StereoPeakMeterTests PRIVATE src)
     target_compile_features(StereoPeakMeterTests PRIVATE cxx_std_20)
     add_test(NAME StereoPeakMeterTests COMMAND StereoPeakMeterTests)
+
+    add_executable(TrackPeakMeterBankTests
+        tests/TrackPeakMeterBankTests.cpp
+    )
+    target_include_directories(TrackPeakMeterBankTests PRIVATE src)
+    target_compile_features(TrackPeakMeterBankTests PRIVATE cxx_std_20)
+    add_test(NAME TrackPeakMeterBankTests COMMAND TrackPeakMeterBankTests)
 endif()
