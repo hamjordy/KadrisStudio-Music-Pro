@@ -52,6 +52,7 @@ struct OwnedAudioTrack
     float gain { 1.0f };
     bool muted { false };
     bool solo { false };
+    float pan { 0.0f };
 };
 
 
@@ -105,6 +106,11 @@ public:
             if (!std::isfinite(track.gain) || track.gain < 0.0f || track.gain > 4.0f)
             {
                 validationError_ = "Track gain must be finite and between 0 and 4.";
+                return;
+            }
+            if (!std::isfinite(track.pan) || track.pan < -1.0f || track.pan > 1.0f)
+            {
+                validationError_ = "Track pan must be finite and between -1 and 1.";
                 return;
             }
 
@@ -167,7 +173,8 @@ public:
                 clipViews_[i],
                 track.gain,
                 track.muted,
-                track.solo
+                track.solo,
+                track.pan
             });
         }
     }
