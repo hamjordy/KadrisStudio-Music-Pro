@@ -423,11 +423,12 @@ public:
         stereoPeakMeter.publish(blockPeakLeft, blockPeakRight);
     }
 
-    void audioDeviceIOCallback(const float* const* inputChannelData,
+    void audioDeviceIOCallbackWithContext(const float* const* inputChannelData,
         int numInputChannels, float* const* outputChannelData,
-        int numOutputChannels, int numSamples) override
+        int numOutputChannels, int numSamples,
+        const juce::AudioIODeviceCallbackContext& context) override
     {
-        juce::ignoreUnused(outputChannelData, numOutputChannels);
+        juce::ignoreUnused(outputChannelData, numOutputChannels, context);
         if (numSamples <= 0 || numInputChannels <= 0 || inputChannelData == nullptr
             || inputChannelData[0] == nullptr)
             return;
