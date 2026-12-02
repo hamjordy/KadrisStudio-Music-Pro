@@ -143,6 +143,13 @@ if(BUILD_TESTING)
     target_compile_features(StereoRecordingFifoTests PRIVATE cxx_std_20)
     add_test(NAME StereoRecordingFifoTests COMMAND StereoRecordingFifoTests)
 
+    add_executable(MultiChannelWavFileWriterTests
+        tests/MultiChannelWavFileWriterTests.cpp
+    )
+    target_include_directories(MultiChannelWavFileWriterTests PRIVATE src)
+    target_compile_features(MultiChannelWavFileWriterTests PRIVATE cxx_std_20)
+    add_test(NAME MultiChannelWavFileWriterTests COMMAND MultiChannelWavFileWriterTests)
+
     add_executable(TrackPeakMeterBankTests
         tests/TrackPeakMeterBankTests.cpp
     )
