@@ -787,6 +787,41 @@ private:
                     }
 
                     const auto baseName = file.getFileNameWithoutExtension();
+
+                    // Pick one take number that is free for every armed track.
+                    // Never overwrite an earlier take when the same base name is reused.
+                    std::uint32_t takeNumber = 1;
+                    for (;;)
+                    {
+                        bool collision = false;
+                        for (std::size_t track = 0;
+                             track < std::min(safeThis->sourceTracks.size(), maximumRecordingTracks);
+                             ++track)
+                        {
+                            if (!safeThis->trackRecordingArmed[track])
+                                continue;
+                            const auto takeLabel = juce::String(static_cast<int>(takeNumber))
+                                .paddedLeft('0', 3);
+                            const auto candidate = file.getSiblingFile(
+                                baseName + " - Take " + takeLabel
+                                + " - Track " + juce::String(track + 1) + ".wav");
+                            if (candidate.existsAsFile())
+                            {
+                                collision = true;
+                                break;
+                            }
+                        }
+                        if (!collision)
+                            break;
+                        if (takeNumber == std::numeric_limits<std::uint32_t>::max())
+                        {
+                            safeThis->statusLabel.setText("No free recording take number remains",
+                                juce::dontSendNotification);
+                            return;
+                        }
+                        ++takeNumber;
+                    }
+
                     bool allStarted = true;
                     for (std::size_t track = 0;
                          track < std::min(safeThis->sourceTracks.size(), maximumRecordingTracks);
@@ -794,8 +829,11 @@ private:
                     {
                         if (!safeThis->trackRecordingArmed[track])
                             continue;
+                        const auto takeLabel = juce::String(static_cast<int>(takeNumber))
+                            .paddedLeft('0', 3);
                         const auto trackFile = file.getSiblingFile(
-                            baseName + " - Track " + juce::String(track + 1) + ".wav");
+                            baseName + " - Take " + takeLabel
+                            + " - Track " + juce::String(track + 1) + ".wav");
                         auto worker = std::make_unique<kadris::audio::MultiChannelRecordingWorker>();
                         if (!worker->start(trackFile.getFullPathName().toStdString(), sampleRate, 1))
                         {
