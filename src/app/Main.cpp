@@ -30,10 +30,19 @@ public:
 
     void setTracks(std::vector<TrackDisplay> next, std::uint64_t duration, double rate) {
         tracks=std::move(next); durationSamples=duration; sampleRate=rate;
+        trackLevels.resize(tracks.size(), { 0.0f, 0.0f });
         selectedTrack=tracks.empty()?-1:std::clamp(selectedTrack,0,static_cast<int>(tracks.size())-1);
         selectedClip=(selectedTrack<0 || tracks[static_cast<std::size_t>(selectedTrack)].clips.empty())
             ?-1:std::clamp(selectedClip,0,static_cast<int>(tracks[static_cast<std::size_t>(selectedTrack)].clips.size())-1);
         dragTrack=dragClip=-1; repaint();
+    }
+    void setTrackLevels(const std::vector<std::array<float, 2>>& levels) {
+        const auto count = std::min(trackLevels.size(), levels.size());
+        for (std::size_t i = 0; i < count; ++i) {
+            trackLevels[i][0] = std::max(levels[i][0], trackLevels[i][0] * 0.72f);
+            trackLevels[i][1] = std::max(levels[i][1], trackLevels[i][1] * 0.72f);
+        }
+        repaint();
     }
     std::function<void(int)> onTrackSelected;
     std::function<void(std::size_t,std::size_t,std::uint64_t)> onSplitClip;
@@ -66,7 +75,22 @@ public:
             g.setColour(active?juce::Colour::fromRGB(48,43,67):juce::Colour::fromRGB(32,33,42));
             g.fillRect(0,y,bounds.getWidth(),lane-1);
             g.setColour(juce::Colour::fromRGB(190,191,205)); g.setFont(13.0f);
-            g.drawText(tracks[ti].name,12,y+5,header-22,20,juce::Justification::centredLeft);
+            g.drawText(tracks[ti].name,12,y+4,header-22,19,juce::Justification::centredLeft);
+            const auto meterWidth = header - 36;
+            for (std::size_t channel = 0; channel < 2; ++channel) {
+                const auto meterY = y + 29 + static_cast<int>(channel) * 10;
+                const auto meterBounds = juce::Rectangle<int>(12, meterY, meterWidth, 6);
+                g.setColour(juce::Colour::fromRGB(48,49,61));
+                g.fillRoundedRectangle(meterBounds.toFloat(), 2.0f);
+                const auto level = ti < trackLevels.size() ? trackLevels[ti][channel] : 0.0f;
+                const auto fillWidth = static_cast<int>(std::round(meterWidth * std::clamp(level, 0.0f, 1.0f)));
+                if (fillWidth > 0) {
+                    g.setColour(level >= 0.95f ? juce::Colour::fromRGB(235,75,85)
+                        : level >= 0.75f ? juce::Colour::fromRGB(232,174,75)
+                        : juce::Colour::fromRGB(91,190,145));
+                    g.fillRoundedRectangle(meterBounds.withWidth(fillWidth).toFloat(), 2.0f);
+                }
+            }
             for(std::size_t ci=0;ci<tracks[ti].clips.size();++ci) {
                 const auto& c=tracks[ti].clips[ci];
                 const auto x=header+static_cast<int>(durationSamples?static_cast<double>(c.timelineStart)/durationSamples*width:0.0);
@@ -145,7 +169,9 @@ public:
         dragging=trimLeft=trimRight=false;dragTrack=dragClip=-1;
     }
 private:
-    std::vector<TrackDisplay> tracks; std::uint64_t durationSamples{0},selectedSplitSample{0};
+    std::vector<TrackDisplay> tracks;
+    std::vector<std::array<float, 2>> trackLevels;
+    std::uint64_t durationSamples{0},selectedSplitSample{0};
     double sampleRate{48000.0},samplesPerPixel{0.0}; int selectedTrack{-1},selectedClip{-1},dragTrack{-1},dragClip{-1},dragOriginX{0};
     std::uint64_t originalStart{0},previewStart{0},originalLength{0},previewLength{0},originalOffset{0},previewOffset{0};
     bool dragging{false},trimLeft{false},trimRight{false};
@@ -402,6 +428,16 @@ public:
         const auto right = stereoPeakMeter.readAndResetRight();
         masterMeter.setLevels(left, right);
         masterMeter.decayPeak();
+
+        std::vector<std::array<float, 2>> levels;
+        const auto trackCount = renderPlan != nullptr
+            ? std::min(renderPlan->trackCount(), kadris::audio::TrackPeakMeterBank::capacity)
+            : std::size_t { 0 };
+        levels.reserve(trackCount);
+        for (std::size_t i = 0; i < trackCount; ++i)
+            levels.push_back({ trackPeakMeters.readAndResetLeft(i),
+                               trackPeakMeters.readAndResetRight(i) });
+        arrangementView.setTrackLevels(levels);
     }
 
     void resized() override
