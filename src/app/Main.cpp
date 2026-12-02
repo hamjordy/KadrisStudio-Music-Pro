@@ -6,6 +6,7 @@
 #include "../audio/CompactInputChannels.h"
 #include "../audio/SelectRecordingInputs.h"
 #include "../audio/ArmedTrackInputBus.h"
+#include "../audio/ArmedTrackRecordingDispatch.h"
 #include "../audio/MeterScale.h"
 #include "../timeline/WaveformPeaks.h"
 #include "../timeline/EditHistory.h"
@@ -469,17 +470,32 @@ public:
         const juce::AudioIODeviceCallbackContext& context) override
     {
         juce::ignoreUnused(outputChannelData, numOutputChannels, context);
-        if (numSamples <= 0 || numInputChannels <= 0 || inputChannelData == nullptr
-            || !multiChannelRecordingWorker.isRecording())
+        if (numSamples <= 0 || numInputChannels <= 0 || inputChannelData == nullptr)
             return;
 
-        // JUCE may leave null entries for disabled hardware inputs. Compact
-        // enabled pointers without allocating on the real-time audio thread.
+        // Compact enabled inputs using fixed stack storage; no allocation or
+        // locking is performed by either recording path on the audio thread.
         std::array<const float*, kadris::audio::MultiChannelRecordingWorker::maximumChannels> activeInputs {};
         const auto activeInputCount = kadris::audio::compactInputChannels(
             inputChannelData, static_cast<std::size_t>(numInputChannels), activeInputs);
-
         if (activeInputCount == 0)
+            return;
+
+        if (perTrackRecordingActive.load(std::memory_order_acquire))
+        {
+            std::array<const float*, maximumRecordingTracks> recordingBus {};
+            std::array<std::size_t, maximumRecordingTracks> destinationTracks {};
+            const auto busSize = kadris::audio::buildArmedTrackInputBus(
+                trackRecordingArmed.data(), trackRecordingInputAssignments.data(),
+                maximumRecordingTracks, activeInputs.data(), activeInputCount,
+                recordingBus, destinationTracks);
+            (void) kadris::audio::dispatchArmedTrackInputs(
+                recordingBus, destinationTracks, busSize, trackRecordingWorkerPointers,
+                static_cast<std::size_t>(numSamples));
+            return;
+        }
+
+        if (!multiChannelRecordingWorker.isRecording())
             return;
 
         const auto selectedInput = recordingInputSelection.load(std::memory_order_acquire);
@@ -610,6 +626,53 @@ private:
 
     void toggleRecording()
     {
+        if (perTrackRecordingActive.load(std::memory_order_acquire))
+        {
+            // Quiesce the audio callback before stopping any per-track writer.
+            deviceManager.removeAudioCallback(this);
+            perTrackRecordingActive.store(false, std::memory_order_release);
+            bool writeFailed = false;
+            std::uint64_t droppedFrames = 0;
+            std::array<std::string, maximumRecordingTracks> completedPaths {};
+            for (std::size_t track = 0; track < maximumRecordingTracks; ++track)
+            {
+                if (trackRecordingWorkers[track] == nullptr)
+                    continue;
+                droppedFrames += trackRecordingWorkers[track]->droppedFrames();
+                trackRecordingWorkers[track]->stop();
+                writeFailed = writeFailed || trackRecordingWorkers[track]->hasFailed();
+                completedPaths[track] = trackRecordingPaths[track];
+                trackRecordingWorkerPointers[track] = nullptr;
+                trackRecordingWorkers[track].reset();
+                trackRecordingPaths[track].clear();
+                trackRecordingArmed[track] = false;
+                trackRecordingInputAssignments[track] = 0;
+            }
+            recordButton.setButtonText("Record");
+            recordButton.setToggleState(false, juce::dontSendNotification);
+            deviceManager.addAudioCallback(this);
+            if (writeFailed)
+            {
+                statusLabel.setText("One or more track recordings failed to write", juce::dontSendNotification);
+                return;
+            }
+
+            int imported = 0;
+            for (const auto& path : completedPaths)
+                if (!path.empty())
+                {
+                    loadAudioFile(juce::File(path));
+                    ++imported;
+                }
+            const auto notice = droppedFrames == 0
+                ? juce::String("Saved ") + juce::String(imported) + " separate track recordings"
+                : juce::String("Saved track recordings with ")
+                    + juce::String(static_cast<juce::int64>(droppedFrames))
+                    + " dropped frames";
+            statusLabel.setText(notice, juce::dontSendNotification);
+            return;
+        }
+
         if (multiChannelRecordingWorker.isRecording())
         {
             // Detach the producer callback before draining/joining the writer.
@@ -674,6 +737,101 @@ private:
                     safeThis->statusLabel.setText("Select between 1 and 32 input channels", juce::dontSendNotification);
                     return;
                 }
+                const auto sampleRate = static_cast<std::uint32_t>(
+                    std::llround(activeDevice->getCurrentSampleRate()));
+
+                // If tracks are armed, create one mono WAV worker per armed
+                // track. All workers are started before the callback sees them.
+                std::size_t armedCount = 0;
+                bool invalidAssignment = false;
+                for (std::size_t track = 0; track < maximumRecordingTracks; ++track)
+                {
+                    safeThis->trackRecordingArmed[track] = false;
+                    safeThis->trackRecordingInputAssignments[track] = 0;
+                    safeThis->trackRecordingWorkerPointers[track] = nullptr;
+                    safeThis->trackRecordingPaths[track].clear();
+                }
+                if (safeThis->sourceTracks.size() > maximumRecordingTracks)
+                {
+                    for (std::size_t track = maximumRecordingTracks;
+                         track < safeThis->sourceTracks.size(); ++track)
+                        invalidAssignment = invalidAssignment
+                            || safeThis->sourceTracks[track].recordingArmed;
+                }
+                for (std::size_t track = 0;
+                     track < std::min(safeThis->sourceTracks.size(), maximumRecordingTracks);
+                     ++track)
+                {
+                    const auto& source = safeThis->sourceTracks[track];
+                    if (!source.recordingArmed)
+                        continue;
+                    ++armedCount;
+                    safeThis->trackRecordingArmed[track] = true;
+                    safeThis->trackRecordingInputAssignments[track] = source.recordingInput;
+                    if (source.recordingInput >= static_cast<std::size_t>(activeInputs))
+                        invalidAssignment = true;
+                    for (std::size_t previous = 0; previous < track; ++previous)
+                        if (safeThis->trackRecordingArmed[previous]
+                            && safeThis->trackRecordingInputAssignments[previous] == source.recordingInput)
+                            invalidAssignment = true;
+                }
+
+                if (armedCount != 0)
+                {
+                    if (invalidAssignment)
+                    {
+                        safeThis->statusLabel.setText(
+                            "Each armed track needs a unique enabled recording input", juce::dontSendNotification);
+                        return;
+                    }
+
+                    const auto baseName = file.getFileNameWithoutExtension();
+                    bool allStarted = true;
+                    for (std::size_t track = 0;
+                         track < std::min(safeThis->sourceTracks.size(), maximumRecordingTracks);
+                         ++track)
+                    {
+                        if (!safeThis->trackRecordingArmed[track])
+                            continue;
+                        const auto trackFile = file.getSiblingFile(
+                            baseName + " - Track " + juce::String(track + 1) + ".wav");
+                        auto worker = std::make_unique<kadris::audio::MultiChannelRecordingWorker>();
+                        if (!worker->start(trackFile.getFullPathName().toStdString(), sampleRate, 1))
+                        {
+                            allStarted = false;
+                            break;
+                        }
+                        safeThis->trackRecordingPaths[track] = trackFile.getFullPathName().toStdString();
+                        safeThis->trackRecordingWorkerPointers[track] = worker.get();
+                        safeThis->trackRecordingWorkers[track] = std::move(worker);
+                    }
+
+                    if (!allStarted)
+                    {
+                        for (std::size_t track = 0; track < maximumRecordingTracks; ++track)
+                        {
+                            if (safeThis->trackRecordingWorkers[track] != nullptr)
+                            {
+                                safeThis->trackRecordingWorkers[track]->stop();
+                                safeThis->trackRecordingWorkers[track].reset();
+                            }
+                            safeThis->trackRecordingWorkerPointers[track] = nullptr;
+                            safeThis->trackRecordingPaths[track].clear();
+                            safeThis->trackRecordingArmed[track] = false;
+                        }
+                        safeThis->statusLabel.setText("Could not start every armed track recorder", juce::dontSendNotification);
+                        return;
+                    }
+
+                    safeThis->perTrackRecordingActive.store(true, std::memory_order_release);
+                    safeThis->recordButton.setButtonText("Stop recording");
+                    safeThis->recordButton.setToggleState(true, juce::dontSendNotification);
+                    safeThis->statusLabel.setText(
+                        "Recording " + juce::String(static_cast<int>(armedCount))
+                            + " armed tracks to separate WAV files...", juce::dontSendNotification);
+                    return;
+                }
+
                 const auto selectedInput = safeThis->recordingInputSelection.load(std::memory_order_acquire);
                 const auto recordingChannels = selectedInput == 0 ? activeInputs : 1;
                 if (selectedInput > activeInputs)
@@ -682,8 +840,7 @@ private:
                     return;
                 }
                 if (safeThis->multiChannelRecordingWorker.start(safeThis->recordingPath,
-                    static_cast<std::uint32_t>(std::llround(activeDevice->getCurrentSampleRate())),
-                    static_cast<std::size_t>(recordingChannels)))
+                    sampleRate, static_cast<std::size_t>(recordingChannels)))
                 {
                     safeThis->recordButton.setButtonText("Stop recording");
                     safeThis->recordButton.setToggleState(true, juce::dontSendNotification);
@@ -1206,6 +1363,15 @@ private:
     juce::ComboBox recordingInputBox;
     std::atomic<int> recordingInputSelection { 0 };
     kadris::audio::MultiChannelRecordingWorker multiChannelRecordingWorker;
+    static constexpr std::size_t maximumRecordingTracks = 64;
+    std::array<std::unique_ptr<kadris::audio::MultiChannelRecordingWorker>,
+        maximumRecordingTracks> trackRecordingWorkers {};
+    std::array<kadris::audio::MultiChannelRecordingWorker*, maximumRecordingTracks>
+        trackRecordingWorkerPointers {};
+    std::array<bool, maximumRecordingTracks> trackRecordingArmed {};
+    std::array<std::size_t, maximumRecordingTracks> trackRecordingInputAssignments {};
+    std::array<std::string, maximumRecordingTracks> trackRecordingPaths {};
+    std::atomic<bool> perTrackRecordingActive { false };
     std::string recordingPath;
     juce::TextButton muteButton, soloButton, recordArmButton;
     juce::Label recordingTrackInputLabel;
