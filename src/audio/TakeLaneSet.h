@@ -117,7 +117,7 @@ public:
 
     [[nodiscard]] const std::vector<TakeSource>& takes() const noexcept { return takes_; }
     [[nodiscard]] const std::vector<CompRegion>& compRegions() const noexcept { return regions_; }
-    [[nodiscard]] static constexpr std::size_t invalidIndex = std::numeric_limits<std::size_t>::max();
+    static constexpr std::size_t invalidIndex = std::numeric_limits<std::size_t>::max();
 
 private:
     [[nodiscard]] bool isValidRegion(const CompRegion& region) const noexcept

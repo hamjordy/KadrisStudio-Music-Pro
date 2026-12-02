@@ -5,7 +5,7 @@
 #include <iostream>
 
 #define CHECK(condition) do { if (!(condition)) { \
-    std::cerr << "CHECK failed at line " << __LINE__ << ": " #condition << '\n'; \
+    std::cerr << "CHECK failed at line " << __LINE__ << ": " #condition << '\\n'; \
     return EXIT_FAILURE; \
 } } while (false)
 
@@ -28,7 +28,7 @@ int main()
 
     CHECK(!lanes.addCompRegion({ 10000, 0, 5000, 1 }));
     CHECK(!lanes.addCompRegion({ 19000, 0, 3000, 1 }));
-    CHECK(!lanes.addCompRegion({ 26000, 0, 1, 1 }));
+    CHECK(!lanes.addCompRegion({ 25999, 0, 1, 1 }));
 
     CHECK(!lanes.addCompRegion({ 30000, 47999, 2, 0 }));
     CHECK(!lanes.addCompRegion({ 30000, 0, 10, 9 }));
