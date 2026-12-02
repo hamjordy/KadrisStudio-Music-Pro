@@ -25,6 +25,7 @@ template <std::size_t MaximumTracks>
         || availableInputs == nullptr || trackCount > MaximumTracks)
         return 0;
 
+    std::array<std::size_t, MaximumTracks> assignedInputs {};
     std::size_t busSize = 0;
     for (std::size_t track = 0; track < trackCount; ++track)
     {
@@ -42,8 +43,7 @@ template <std::size_t MaximumTracks>
 
         for (std::size_t previous = 0; previous < busSize; ++previous)
         {
-            if (destinationTracks[previous] == track
-                || bus[previous] == availableInputs[input])
+            if (assignedInputs[previous] == input)
             {
                 bus.fill(nullptr);
                 destinationTracks.fill(std::numeric_limits<std::size_t>::max());
@@ -53,6 +53,7 @@ template <std::size_t MaximumTracks>
 
         bus[busSize] = availableInputs[input];
         destinationTracks[busSize] = track;
+        assignedInputs[busSize] = input;
         ++busSize;
     }
     return busSize;
