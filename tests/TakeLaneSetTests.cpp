@@ -31,7 +31,17 @@ int main()
     assert(!lanes.addCompRegion({ 30000, 0, 0, 0 }));
     assert(!lanes.addCompRegion({ UINT64_MAX - 2, 0, 4, 0 }));
 
+    const auto firstSample = lanes.sourceAt(11999);
+    assert(firstSample && firstSample->takeIndex == 0 && firstSample->sourceSample == 11999);
+    const auto secondTake = lanes.sourceAt(12000);
+    assert(secondTake && secondTake->takeIndex == 1 && secondTake->sourceSample == 4000);
+    const auto secondTakeEnd = lanes.sourceAt(19999);
+    assert(secondTakeEnd && secondTakeEnd->takeIndex == 1 && secondTakeEnd->sourceSample == 11999);
+    assert(!lanes.sourceAt(26000)); // end boundary is outside the comp
+    assert(!lanes.sourceAt(50000)); // empty timeline gap
+
     assert(lanes.removeCompRegion(12000));
+    assert(!lanes.sourceAt(12000)); // removed section becomes a gap
     assert(!lanes.removeCompRegion(12000));
     assert(lanes.compRegions().size() == 2);
     assert(lanes.compRegions()[1].timelineStart == 20000);
