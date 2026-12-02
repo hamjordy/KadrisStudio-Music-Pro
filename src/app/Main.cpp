@@ -2,7 +2,7 @@
 #include "../audio/MultitrackBlockRenderer.h"
 #include "../audio/MultitrackRenderPlan.h"
 #include "../audio/StereoPeakMeter.h"
-#include "../audio/StereoRecordingWorker.h"
+#include "../audio/MultiChannelRecordingWorker.h"
 #include "../audio/MeterScale.h"
 #include "../timeline/WaveformPeaks.h"
 #include "../timeline/EditHistory.h"
@@ -357,7 +357,7 @@ public:
 
         startAudioWithInput();
         deviceSelector = std::make_unique<juce::AudioDeviceSelectorComponent>(
-            deviceManager, 1, 2, 1, 2, false, false, true, false);
+            deviceManager, 1, 32, 1, 2, false, false, true, false);
         addAndMakeVisible(*deviceSelector);
         setSize(1100, 700);
         startTimerHz(30);
@@ -369,7 +369,7 @@ public:
         transportSource.setSource(nullptr);
         readerSource.reset();
         deviceManager.removeAudioCallback(this);
-        recordingWorker.stop();
+        multiChannelRecordingWorker.stop();
         shutdownAudio();
     }
 
@@ -431,10 +431,8 @@ public:
         if (numSamples <= 0 || numInputChannels <= 0 || inputChannelData == nullptr
             || inputChannelData[0] == nullptr)
             return;
-        const auto* left = inputChannelData[0];
-        const auto* right = numInputChannels > 1 && inputChannelData[1] != nullptr
-            ? inputChannelData[1] : left;
-        (void) recordingWorker.push(left, right, static_cast<std::size_t>(numSamples));
+        (void) multiChannelRecordingWorker.pushPlanar(inputChannelData,
+            static_cast<std::size_t>(numInputChannels), static_cast<std::size_t>(numSamples));
     }
 
     void audioDeviceAboutToStart(juce::AudioIODevice*) override {}
@@ -535,16 +533,17 @@ private:
 
     void toggleRecording()
     {
-        if (recordingWorker.isRecording())
+        if (multiChannelRecordingWorker.isRecording())
         {
             // Detach the producer callback before draining/joining the writer.
             // This guarantees no in-flight audio callback can enqueue after stop().
             deviceManager.removeAudioCallback(this);
-            const auto droppedFrames = recordingWorker.droppedFrames();
-            recordingWorker.stop();
+            const auto droppedFrames = multiChannelRecordingWorker.droppedFrames();
+            const auto recordedChannels = multiChannelRecordingWorker.channelCount();
+            multiChannelRecordingWorker.stop();
             recordButton.setButtonText("Record");
             recordButton.setToggleState(false, juce::dontSendNotification);
-            if (recordingWorker.hasFailed())
+            if (multiChannelRecordingWorker.hasFailed())
             {
                 statusLabel.setText("Recording stopped with a WAV write error", juce::dontSendNotification);
                 deviceManager.addAudioCallback(this);
@@ -557,8 +556,17 @@ private:
                 : juce::String("Recording saved with ")
                     + juce::String(static_cast<juce::int64>(droppedFrames))
                     + " dropped frames (input overload)";
-            statusLabel.setText(dropNotice, juce::dontSendNotification);
-            loadAudioFile(juce::File(path));
+            if (recordedChannels <= 2)
+            {
+                statusLabel.setText(dropNotice, juce::dontSendNotification);
+                loadAudioFile(juce::File(path));
+            }
+            else
+            {
+                statusLabel.setText("Saved " + juce::String(static_cast<int>(recordedChannels))
+                    + "-channel WAV: " + juce::File(path).getFileName()
+                    + " (multichannel track import is next)", juce::dontSendNotification);
+            }
             return;
         }
 
@@ -567,6 +575,12 @@ private:
             || device->getCurrentSampleRate() <= 0.0)
         {
             statusLabel.setText("Select and enable an audio input before recording", juce::dontSendNotification);
+            return;
+        }
+        const auto inputChannels = device->getActiveInputChannels().countNumberOfSetBits();
+        if (inputChannels < 1 || inputChannels > static_cast<int>(kadris::audio::MultiChannelRecordingWorker::maximumChannels))
+        {
+            statusLabel.setText("Recording supports 1 to 32 enabled input channels", juce::dontSendNotification);
             return;
         }
         chooser = std::make_unique<juce::FileChooser>(
@@ -585,8 +599,15 @@ private:
                 auto* activeDevice = safeThis->deviceManager.getCurrentAudioDevice();
                 if (activeDevice == nullptr) return;
                 safeThis->recordingPath = file.getFullPathName().toStdString();
-                if (safeThis->recordingWorker.start(safeThis->recordingPath,
-                    static_cast<std::uint32_t>(std::llround(activeDevice->getCurrentSampleRate()))))
+                const auto activeInputs = activeDevice->getActiveInputChannels().countNumberOfSetBits();
+                if (activeInputs < 1 || activeInputs > static_cast<int>(kadris::audio::MultiChannelRecordingWorker::maximumChannels))
+                {
+                    safeThis->statusLabel.setText("Select between 1 and 32 input channels", juce::dontSendNotification);
+                    return;
+                }
+                if (safeThis->multiChannelRecordingWorker.start(safeThis->recordingPath,
+                    static_cast<std::uint32_t>(std::llround(activeDevice->getCurrentSampleRate())),
+                    static_cast<std::size_t>(activeInputs)))
                 {
                     safeThis->recordButton.setButtonText("Stop recording");
                     safeThis->recordButton.setToggleState(true, juce::dontSendNotification);
@@ -990,7 +1011,7 @@ private:
     juce::AudioTransportSource transportSource;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::TextButton openButton, recordButton, playButton, pauseButton, stopButton, splitButton, undoButton, redoButton;
-    kadris::audio::StereoRecordingWorker recordingWorker;
+    kadris::audio::MultiChannelRecordingWorker multiChannelRecordingWorker;
     std::string recordingPath;
     juce::TextButton muteButton, soloButton;
     juce::Slider trackGainSlider, trackPanSlider, masterGainSlider;
