@@ -23,6 +23,9 @@ void expect(bool condition, const char* message)
 int main()
 {
     using kadris::audio::TrackPeakMeterBank;
+    using kadris::audio::ClipAudioView;
+    using kadris::audio::TrackAudioView;
+    using kadris::audio::MultitrackMixer;
     TrackPeakMeterBank meters;
 
     expect(meters.readAndResetLeft(0) == 0.0f, "meters start at silence");
