@@ -31,6 +31,7 @@ public:
     void setTracks(std::vector<TrackDisplay> next, std::uint64_t duration, double rate) {
         tracks=std::move(next); durationSamples=duration; sampleRate=rate;
         trackLevels.resize(tracks.size(), { 0.0f, 0.0f });
+        trackPeakHolds.resize(tracks.size(), { 0.0f, 0.0f });
         selectedTrack=tracks.empty()?-1:std::clamp(selectedTrack,0,static_cast<int>(tracks.size())-1);
         selectedClip=(selectedTrack<0 || tracks[static_cast<std::size_t>(selectedTrack)].clips.empty())
             ?-1:std::clamp(selectedClip,0,static_cast<int>(tracks[static_cast<std::size_t>(selectedTrack)].clips.size())-1);
@@ -41,6 +42,9 @@ public:
         for (std::size_t i = 0; i < count; ++i) {
             trackLevels[i][0] = std::max(levels[i][0], trackLevels[i][0] * 0.72f);
             trackLevels[i][1] = std::max(levels[i][1], trackLevels[i][1] * 0.72f);
+            for (std::size_t channel = 0; channel < 2; ++channel)
+                trackPeakHolds[i][channel] = std::max(trackPeakHolds[i][channel] * 0.999f,
+                                                       levels[i][channel]);
         }
         repaint();
     }
@@ -89,6 +93,16 @@ public:
                         : level >= 0.75f ? juce::Colour::fromRGB(232,174,75)
                         : juce::Colour::fromRGB(91,190,145));
                     g.fillRoundedRectangle(meterBounds.withWidth(fillWidth).toFloat(), 2.0f);
+                }
+                const auto held = ti < trackPeakHolds.size()
+                    ? std::clamp(trackPeakHolds[ti][channel], 0.0f, 1.0f) : 0.0f;
+                const auto holdX = meterBounds.getX()
+                    + static_cast<int>(std::round(meterWidth * held));
+                if (held > 0.015f) {
+                    g.setColour(juce::Colour::fromRGB(238, 239, 247));
+                    g.drawVerticalLine(std::min(holdX, meterBounds.getRight() - 1),
+                                       static_cast<float>(meterY - 1),
+                                       static_cast<float>(meterY + 7));
                 }
             }
             for(std::size_t ci=0;ci<tracks[ti].clips.size();++ci) {
@@ -171,6 +185,7 @@ public:
 private:
     std::vector<TrackDisplay> tracks;
     std::vector<std::array<float, 2>> trackLevels;
+    std::vector<std::array<float, 2>> trackPeakHolds;
     std::uint64_t durationSamples{0},selectedSplitSample{0};
     double sampleRate{48000.0},samplesPerPixel{0.0}; int selectedTrack{-1},selectedClip{-1},dragTrack{-1},dragClip{-1},dragOriginX{0};
     std::uint64_t originalStart{0},previewStart{0},originalLength{0},previewLength{0},originalOffset{0},previewOffset{0};
