@@ -44,5 +44,30 @@ int main()
     shortTakes[0].left = { 1, 2 };
     shortTakes[1].left = { 1, 2, 3, 4, 5, 6, 7, 8 };
     CHECK(!buildCompRenderClips(lanes, shortTakes));
+    // A recorded take is retained as source material and its comp region is
+    // immediately inserted into the real track clip list for audio rendering.
+    OwnedAudioTrack track;
+    OwnedAudioClip recorded;
+    recorded.left = { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f };
+    recorded.length = 6;
+    CHECK(appendRecordedTake(track, std::move(recorded), "Take 001", 12));
+    CHECK(track.takes.size() == 1);
+    CHECK(track.takeLanes.takes().size() == 1);
+    CHECK(track.takeLanes.compRegions().size() == 1);
+    CHECK(track.clips.size() == 1);
+    CHECK(track.clips.front().timelineStart == 12);
+    CHECK(track.clips.front().length == 6);
+    CHECK(track.clips.front().leftSamples()[3] == 0.4f);
+
+    MultitrackRenderPlan plan({ track });
+    CHECK(plan.isValid());
+    CHECK(plan.trackCount() == 1);
+
+    // Invalid recordings must not partially mutate the destination track.
+    OwnedAudioClip emptyTake;
+    CHECK(!appendRecordedTake(track, std::move(emptyTake), "Invalid", 18));
+    CHECK(track.takes.size() == 1);
+    CHECK(track.takeLanes.takes().size() == 1);
+    CHECK(track.clips.size() == 1);
     return 0;
 }

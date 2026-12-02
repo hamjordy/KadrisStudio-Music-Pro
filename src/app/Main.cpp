@@ -1041,8 +1041,13 @@ private:
             std::uint64_t trackEnd = 0;
             for (const auto& existingClip : destination.clips)
                 trackEnd = std::max(trackEnd, existingClip.timelineStart + existingClip.length);
-            clip.timelineStart = trackEnd;
-            destination.clips.push_back(std::move(clip));
+            if (!kadris::audio::appendRecordedTake(destination, std::move(clip),
+                    file.getFileNameWithoutExtension().toStdString(), trackEnd))
+            {
+                statusLabel.setText("Recorded take could not be added to the track comp",
+                                    juce::dontSendNotification);
+                return false;
+            }
         }
         else
         {

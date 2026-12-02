@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MultitrackMixer.h"
+#include "TakeLaneSet.h"
 #include "../timeline/ClipEditing.h"
 
 #include <cmath>
@@ -49,6 +50,9 @@ struct OwnedAudioClip
 struct OwnedAudioTrack
 {
     std::vector<OwnedAudioClip> clips;
+    // Recorded takes remain available as source material for later comp editing.
+    std::vector<OwnedAudioClip> takes;
+    TakeLaneSet takeLanes;
     float gain { 1.0f };
     bool muted { false };
     bool solo { false };

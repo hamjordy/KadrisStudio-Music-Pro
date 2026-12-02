@@ -56,4 +56,37 @@ buildCompRenderClips(const TakeLaneSet& lanes,
 
     return result;
 }
+
+// Attach a newly recorded take to its original track and publish its initial
+// full-length comp region as an ordinary renderable arrangement clip. All
+// model changes are staged first so a rejected take leaves the track intact.
+[[nodiscard]] inline bool appendRecordedTake(OwnedAudioTrack& track,
+                                             OwnedAudioClip take,
+                                             std::string name,
+                                             std::uint64_t timelineStart)
+{
+    const auto sampleCount = static_cast<std::uint64_t>(take.leftSamples().size());
+    if (sampleCount == 0 || take.length == 0 || take.sourceOffset > sampleCount
+        || take.length > sampleCount - take.sourceOffset)
+        return false;
+
+    auto nextLanes = track.takeLanes;
+    auto nextTakes = track.takes;
+    const auto takeIndex = nextLanes.addTake(std::move(name), sampleCount);
+    if (takeIndex == TakeLaneSet::invalidIndex
+        || !nextLanes.addCompRegion({ timelineStart, take.sourceOffset, take.length, takeIndex }))
+        return false;
+
+    nextTakes.push_back(std::move(take));
+    const auto comp = buildCompRenderClips(nextLanes, nextTakes);
+    if (!comp || comp->empty())
+        return false;
+
+    track.takeLanes = std::move(nextLanes);
+    track.takes = std::move(nextTakes);
+    // New recordings are attached at the track end, so the newly added region
+    // is the final (timeline-sorted) comp clip.
+    track.clips.push_back(comp->back());
+    return true;
+}
 } // namespace kadris::audio
