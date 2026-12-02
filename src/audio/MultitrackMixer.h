@@ -29,6 +29,7 @@ struct TrackAudioView
     float gain { 1.0f };
     bool muted { false };
     bool solo { false };
+    float pan { 0.0f }; // -1 = left, 0 = centre, +1 = right
 };
 
 struct StereoOutputView
@@ -45,7 +46,8 @@ public:
     // Samples are hard-limited to [-1, 1] to prevent over-range float output.
     static void render(std::uint64_t blockStart,
                        std::span<const TrackAudioView> tracks,
-                       StereoOutputView output) noexcept
+                       StereoOutputView output,
+                       float masterGain = 1.0f) noexcept
     {
         const auto frameCount = std::min(output.left.size(), output.right.size());
         output.left = output.left.first(frameCount);
@@ -60,7 +62,8 @@ public:
         for (const auto& track : tracks)
         {
             if (track.muted || (hasAudibleSolo && !track.solo)
-                || !std::isfinite(track.gain) || track.gain == 0.0f)
+                || !std::isfinite(track.gain) || track.gain == 0.0f
+                || !std::isfinite(track.pan) || track.pan < -1.0f || track.pan > 1.0f)
                 continue;
 
             for (const auto& clip : track.clips)
@@ -106,21 +109,23 @@ public:
                         envelope = std::min(envelope, fadeLevel);
                     }
                     const auto sampleGain = track.gain * clip.gain * envelope;
+                    const auto leftPan = track.pan > 0.0f ? std::cos(track.pan * 1.57079632679f) : 1.0f;
+                    const auto rightPan = track.pan < 0.0f ? std::cos(-track.pan * 1.57079632679f) : 1.0f;
 
                     if (std::isfinite(leftSample))
-                        output.left[frame] += leftSample * sampleGain;
+                        output.left[frame] += leftSample * sampleGain * leftPan;
                     if (std::isfinite(rightSample))
-                        output.right[frame] += rightSample * sampleGain;
+                        output.right[frame] += rightSample * sampleGain * rightPan;
                 }
             }
         }
 
         for (std::size_t frame = 0; frame < frameCount; ++frame)
         {
-            output.left[frame] = std::isfinite(output.left[frame])
-                ? std::clamp(output.left[frame], -1.0f, 1.0f) : 0.0f;
-            output.right[frame] = std::isfinite(output.right[frame])
-                ? std::clamp(output.right[frame], -1.0f, 1.0f) : 0.0f;
+            const auto left = output.left[frame] * (std::isfinite(masterGain) ? std::clamp(masterGain, 0.0f, 4.0f) : 0.0f);
+            const auto right = output.right[frame] * (std::isfinite(masterGain) ? std::clamp(masterGain, 0.0f, 4.0f) : 0.0f);
+            output.left[frame] = std::isfinite(left) ? std::clamp(left, -1.0f, 1.0f) : 0.0f;
+            output.right[frame] = std::isfinite(right) ? std::clamp(right, -1.0f, 1.0f) : 0.0f;
         }
     }
 };
