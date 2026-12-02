@@ -47,10 +47,28 @@ int main()
         inputs.data(), inputs.size(), bus, destinations) == 0,
         "unavailable input assignment must reject the complete bus");
 
+    expect(bus[0] == nullptr && bus[1] == nullptr
+        && destinations[0] == std::numeric_limits<std::size_t>::max(),
+        "a rejected mapping must clear all partially built bus entries");
+
     const std::array<bool, 4> noneArmed { false, false, false, false };
     expect(buildArmedTrackInputBus(noneArmed.data(), assignments.data(), armed.size(),
         inputs.data(), inputs.size(), bus, destinations) == 0,
         "no armed tracks must produce an empty recording bus");
+    expect(bus[0] == nullptr && destinations[0] == std::numeric_limits<std::size_t>::max(),
+        "an empty bus must clear previous destinations");
+
+    const std::array<bool, 3> allArmed { true, true, true };
+    const std::array<std::size_t, 3> allAssignments { 0, 1, 2 };
+    std::array<const float*, 2> smallBus {};
+    std::array<std::size_t, 2> smallDestinations {};
+    expect(buildArmedTrackInputBus(allArmed.data(), allAssignments.data(),
+        allArmed.size(), inputs.data(), inputs.size(), smallBus, smallDestinations) == 0,
+        "track count beyond bus capacity must reject the complete mapping");
+    expect(smallBus[0] == nullptr && smallBus[1] == nullptr
+        && smallDestinations[0] == std::numeric_limits<std::size_t>::max()
+        && smallDestinations[1] == std::numeric_limits<std::size_t>::max(),
+        "capacity failure must not leave a partial recording bus");
 
     std::cout << "All ArmedTrackInputBus tests passed.\\n";
     return EXIT_SUCCESS;
