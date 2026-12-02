@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include "TrackPeakMeterBank.h"
 
 namespace kadris::audio
 {
@@ -47,7 +48,8 @@ public:
     static void render(std::uint64_t blockStart,
                        std::span<const TrackAudioView> tracks,
                        StereoOutputView output,
-                       float masterGain = 1.0f) noexcept
+                       float masterGain = 1.0f,
+                       TrackPeakMeterBank* trackMeters = nullptr) noexcept
     {
         const auto frameCount = std::min(output.left.size(), output.right.size());
         output.left = output.left.first(frameCount);
@@ -59,40 +61,46 @@ public:
         for (const auto& track : tracks)
             hasAudibleSolo = hasAudibleSolo || (track.solo && !track.muted);
 
-        for (const auto& track : tracks)
+        for (std::size_t trackIndex = 0; trackIndex < tracks.size(); ++trackIndex)
         {
+            const auto& track = tracks[trackIndex];
             if (track.muted || (hasAudibleSolo && !track.solo)
                 || !std::isfinite(track.gain) || track.gain == 0.0f
                 || !std::isfinite(track.pan) || track.pan < -1.0f || track.pan > 1.0f)
                 continue;
 
-            for (const auto& clip : track.clips)
+            const auto leftPan = track.pan > 0.0f ? std::cos(track.pan * 1.57079632679f) : 1.0f;
+            const auto rightPan = track.pan < 0.0f ? std::cos(-track.pan * 1.57079632679f) : 1.0f;
+            float trackPeakLeft = 0.0f;
+            float trackPeakRight = 0.0f;
+
+            // Sum all clips on this track per frame before measuring its peak.
+            for (std::size_t frame = 0; frame < frameCount; ++frame)
             {
-                if (clip.left == nullptr || clip.length == 0
-                    || !std::isfinite(clip.gain) || clip.gain == 0.0f)
-                    continue;
+                if (frame > UINT64_MAX - blockStart)
+                    break;
+                const auto timelineSample = blockStart + static_cast<std::uint64_t>(frame);
+                float trackLeft = 0.0f;
+                float trackRight = 0.0f;
 
-                for (std::size_t frame = 0; frame < frameCount; ++frame)
+                for (const auto& clip : track.clips)
                 {
-                    if (frame > UINT64_MAX - blockStart)
-                        break;
-
-                    const auto timelineSample = blockStart + static_cast<std::uint64_t>(frame);
-                    if (timelineSample < clip.timelineStart)
+                    if (clip.left == nullptr || clip.length == 0
+                        || !std::isfinite(clip.gain) || clip.gain == 0.0f
+                        || timelineSample < clip.timelineStart)
                         continue;
 
                     const auto clipOffset = timelineSample - clip.timelineStart;
                     if (clipOffset >= clip.length || clipOffset > UINT64_MAX - clip.sourceOffset)
                         continue;
-
                     const auto sourceIndex64 = clip.sourceOffset + clipOffset;
                     if (sourceIndex64 >= clip.sourceSamples)
                         continue;
 
                     const auto sourceIndex = static_cast<std::size_t>(sourceIndex64);
-                    const auto rightSample = clip.right != nullptr
-                        ? clip.right[sourceIndex] : clip.left[sourceIndex];
                     const auto leftSample = clip.left[sourceIndex];
+                    const auto rightSample = clip.right != nullptr
+                        ? clip.right[sourceIndex] : leftSample;
                     auto envelope = 1.0f;
                     if (clip.fadeInSamples > 0 && clipOffset < clip.fadeInSamples)
                         envelope = std::min(envelope, static_cast<float>(clipOffset)
@@ -109,15 +117,20 @@ public:
                         envelope = std::min(envelope, fadeLevel);
                     }
                     const auto sampleGain = track.gain * clip.gain * envelope;
-                    const auto leftPan = track.pan > 0.0f ? std::cos(track.pan * 1.57079632679f) : 1.0f;
-                    const auto rightPan = track.pan < 0.0f ? std::cos(-track.pan * 1.57079632679f) : 1.0f;
-
                     if (std::isfinite(leftSample))
-                        output.left[frame] += leftSample * sampleGain * leftPan;
+                        trackLeft += leftSample * sampleGain * leftPan;
                     if (std::isfinite(rightSample))
-                        output.right[frame] += rightSample * sampleGain * rightPan;
+                        trackRight += rightSample * sampleGain * rightPan;
                 }
+
+                trackPeakLeft = std::max(trackPeakLeft, std::abs(trackLeft));
+                trackPeakRight = std::max(trackPeakRight, std::abs(trackRight));
+                output.left[frame] += trackLeft;
+                output.right[frame] += trackRight;
             }
+
+            if (trackMeters != nullptr && trackIndex < TrackPeakMeterBank::capacity)
+                trackMeters->publish(trackIndex, trackPeakLeft, trackPeakRight);
         }
 
         for (std::size_t frame = 0; frame < frameCount; ++frame)
