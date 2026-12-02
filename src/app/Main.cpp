@@ -540,6 +540,7 @@ private:
             // Detach the producer callback before draining/joining the writer.
             // This guarantees no in-flight audio callback can enqueue after stop().
             deviceManager.removeAudioCallback(this);
+            const auto droppedFrames = recordingWorker.droppedFrames();
             recordingWorker.stop();
             recordButton.setButtonText("Record");
             recordButton.setToggleState(false, juce::dontSendNotification);
@@ -550,7 +551,13 @@ private:
                 return;
             }
             const auto path = recordingPath;
-            statusLabel.setText("Recording saved: " + juce::File(path).getFileName(), juce::dontSendNotification);
+            const auto dropNotice = droppedFrames == 0
+                ? juce::String("Recording saved: ")
+                    + juce::File(path).getFileName()
+                : juce::String("Recording saved with ")
+                    + juce::String(static_cast<juce::int64>(droppedFrames))
+                    + " dropped frames (input overload)";
+            statusLabel.setText(dropNotice, juce::dontSendNotification);
             loadAudioFile(juce::File(path));
             return;
         }
