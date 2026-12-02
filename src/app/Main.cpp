@@ -429,10 +429,21 @@ public:
     {
         juce::ignoreUnused(outputChannelData, numOutputChannels, context);
         if (numSamples <= 0 || numInputChannels <= 0 || inputChannelData == nullptr
-            || inputChannelData[0] == nullptr)
+            || !multiChannelRecordingWorker.isRecording())
             return;
-        (void) multiChannelRecordingWorker.pushPlanar(inputChannelData,
-            static_cast<std::size_t>(numInputChannels), static_cast<std::size_t>(numSamples));
+
+        // JUCE may leave null entries for disabled hardware inputs. Compact
+        // enabled pointers without allocating on the real-time audio thread.
+        std::array<const float*, kadris::audio::MultiChannelRecordingWorker::maximumChannels> activeInputs {};
+        std::size_t activeInputCount = 0;
+        for (int channel = 0; channel < numInputChannels
+             && activeInputCount < activeInputs.size(); ++channel)
+            if (inputChannelData[channel] != nullptr)
+                activeInputs[activeInputCount++] = inputChannelData[channel];
+
+        if (activeInputCount != 0)
+            (void) multiChannelRecordingWorker.pushPlanar(activeInputs.data(),
+                activeInputCount, static_cast<std::size_t>(numSamples));
     }
 
     void audioDeviceAboutToStart(juce::AudioIODevice*) override {}
