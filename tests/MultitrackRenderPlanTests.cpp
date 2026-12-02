@@ -65,6 +65,33 @@ int main()
     expect(std::abs(left[3] - 0.2f) < 0.000001f && std::abs(right[3] - 0.2f) < 0.000001f,
            "mono clip must feed both output channels");
 
+    OwnedAudioTrack leftOutputTrack;
+    OwnedAudioClip leftOutputClip;
+    leftOutputClip.left = { 0.25f, 0.5f };
+    leftOutputClip.length = 2;
+    leftOutputTrack.clips.push_back(std::move(leftOutputClip));
+    leftOutputTrack.outputRouting = TrackOutputRouting::leftMaster;
+    std::vector<OwnedAudioTrack> leftOutputTracks;
+    leftOutputTracks.push_back(std::move(leftOutputTrack));
+    const MultitrackRenderPlan leftOutputPlan(std::move(leftOutputTracks));
+    expect(leftOutputPlan.isValid(), "left master routing must be accepted by an owned render plan");
+    std::array<float, 2> routedLeft {};
+    std::array<float, 2> routedRight {};
+    MultitrackBlockRenderer routedRenderer;
+    routedRenderer.renderNext(leftOutputPlan.tracks(), { routedLeft, routedRight });
+    expect(std::abs(routedLeft[0] - 0.25f) < 0.000001f
+           && std::abs(routedRight[0]) < 0.000001f,
+           "render plan must preserve per-track output routing");
+
+    OwnedAudioTrack invalidRoutingTrack;
+    invalidRoutingTrack.outputRouting = static_cast<TrackOutputRouting>(255);
+    std::vector<OwnedAudioTrack> invalidRoutingTracks;
+    invalidRoutingTracks.push_back(std::move(invalidRoutingTrack));
+    const MultitrackRenderPlan invalidRoutingPlan(std::move(invalidRoutingTracks));
+    expect(!invalidRoutingPlan.isValid()
+           && invalidRoutingPlan.validationError().has_value(),
+           "unsupported output routes must be rejected during plan validation");
+
     OwnedAudioTrack trimmedTrack;
     OwnedAudioClip trimmedClip;
     trimmedClip.left = { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f };
