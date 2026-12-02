@@ -129,6 +129,13 @@ if(BUILD_TESTING)
     target_compile_features(WavFileWriterTests PRIVATE cxx_std_20)
     add_test(NAME WavFileWriterTests COMMAND WavFileWriterTests)
 
+    add_executable(StereoRecordingWorkerTests
+        tests/StereoRecordingWorkerTests.cpp
+    )
+    target_include_directories(StereoRecordingWorkerTests PRIVATE src)
+    target_compile_features(StereoRecordingWorkerTests PRIVATE cxx_std_20)
+    add_test(NAME StereoRecordingWorkerTests COMMAND StereoRecordingWorkerTests)
+
     add_executable(StereoRecordingFifoTests
         tests/StereoRecordingFifoTests.cpp
     )
