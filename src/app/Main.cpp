@@ -1,6 +1,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../audio/MultitrackBlockRenderer.h"
 #include "../audio/MultitrackRenderPlan.h"
+#include "../audio/StereoPeakMeter.h"
 #include "../timeline/WaveformPeaks.h"
 #include "../timeline/EditHistory.h"
 
@@ -285,6 +286,8 @@ public:
         constexpr auto scratchCapacity = std::size_t { 8192 };
         std::size_t rendered = 0;
         const auto totalSamples = static_cast<std::size_t>(bufferToFill.numSamples);
+        float blockPeakLeft = 0.0f;
+        float blockPeakRight = 0.0f;
 
         while (rendered < totalSamples)
         {
@@ -301,9 +304,12 @@ public:
                     outputLeft[rendered + sample] + scratchLeft[sample], -1.0f, 1.0f);
                 outputRight[rendered + sample] = std::clamp(
                     outputRight[rendered + sample] + scratchRight[sample], -1.0f, 1.0f);
+                blockPeakLeft = std::max(blockPeakLeft, std::abs(outputLeft[rendered + sample]));
+                blockPeakRight = std::max(blockPeakRight, std::abs(outputRight[rendered + sample]));
             }
             rendered += chunkSize;
         }
+        stereoPeakMeter.publish(blockPeakLeft, blockPeakRight);
     }
 
     void releaseResources() override
@@ -753,6 +759,7 @@ private:
     std::array<float, 8192> scratchLeft {};
     std::array<float, 8192> scratchRight {};
     kadris::audio::MultitrackBlockRenderer multitrackRenderer;
+    kadris::audio::StereoPeakMeter stereoPeakMeter;
 
     juce::AudioFormatManager formatManager;
     std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
