@@ -164,6 +164,13 @@ if(BUILD_TESTING)
     target_compile_features(CompactInputChannelsTests PRIVATE cxx_std_20)
     add_test(NAME CompactInputChannelsTests COMMAND CompactInputChannelsTests)
 
+    add_executable(SelectRecordingInputsTests
+        tests/SelectRecordingInputsTests.cpp
+    )
+    target_include_directories(SelectRecordingInputsTests PRIVATE src)
+    target_compile_features(SelectRecordingInputsTests PRIVATE cxx_std_20)
+    add_test(NAME SelectRecordingInputsTests COMMAND SelectRecordingInputsTests)
+
     add_executable(TrackPeakMeterBankTests
         tests/TrackPeakMeterBankTests.cpp
     )
