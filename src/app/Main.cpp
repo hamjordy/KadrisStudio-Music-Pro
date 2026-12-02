@@ -171,7 +171,17 @@ public:
         trackGainSlider.setNumDecimalPlacesToDisplay(2);
         trackGainSlider.setSliderStyle(juce::Slider::LinearHorizontal);
         trackGainSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 22);
-        trackGainLabel.setText("Track volume", juce::dontSendNotification);
+        trackPanSlider.setRange(-1.0, 1.0, 0.01);
+        trackPanSlider.setValue(0.0, juce::dontSendNotification);
+        trackPanSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 48, 22);
+        trackPanSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+        trackPanSlider.setEnabled(false);
+        masterGainSlider.setRange(0.0, 2.0, 0.01);
+        masterGainSlider.setValue(1.0, juce::dontSendNotification);
+        masterGainSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 48, 22);
+        masterGainSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+        masterGainSlider.setTextValueSuffix("x");
+        trackGainLabel.setText("Track vol", juce::dontSendNotification);
         trackGainLabel.setColour(juce::Label::textColourId, juce::Colour::fromRGB(205, 207, 220));
         muteButton.setButtonText("Mute");
         soloButton.setButtonText("Solo");
@@ -192,12 +202,20 @@ public:
         addAndMakeVisible(redoButton);
         addAndMakeVisible(trackGainLabel);
         addAndMakeVisible(trackGainSlider);
+        addAndMakeVisible(trackPanSlider);
+        addAndMakeVisible(masterGainSlider);
         addAndMakeVisible(muteButton);
         addAndMakeVisible(soloButton);
         addAndMakeVisible(statusLabel);
         addAndMakeVisible(arrangementView);
         arrangementView.onTrackSelected = [this](int trackIndex) { selectMixerTrack(trackIndex); };
         trackGainSlider.onDragEnd = [this] { applySelectedTrackGain(); };
+        trackPanSlider.onDragEnd = [this] { applySelectedTrackPan(); };
+        masterGainSlider.onDragEnd = [this]
+        {
+            masterGain.store(static_cast<float>(masterGainSlider.getValue()), std::memory_order_release);
+            statusLabel.setText("Master volume updated", juce::dontSendNotification);
+        };
         muteButton.onClick = [this] { toggleSelectedTrackMute(); };
         soloButton.onClick = [this] { toggleSelectedTrackSolo(); };
         arrangementView.onClipMoved = [this](std::size_t trackIndex, std::size_t clipIndex, std::uint64_t newStart)
@@ -274,7 +292,8 @@ public:
             multitrackRenderer.renderNext(
                 renderPlan->tracks(),
                 { std::span<float>(scratchLeft.data(), chunkSize),
-                  std::span<float>(scratchRight.data(), chunkSize) });
+                  std::span<float>(scratchRight.data(), chunkSize) },
+                masterGain.load(std::memory_order_acquire));
 
             for (std::size_t sample = 0; sample < chunkSize; ++sample)
             {
@@ -337,8 +356,10 @@ public:
 
         auto mixerArea = area.removeFromTop(34);
         trackGainLabel.setBounds(mixerArea.removeFromLeft(88));
-        trackGainSlider.setBounds(mixerArea.removeFromLeft(250));
-        mixerArea.removeFromLeft(10);
+        trackGainSlider.setBounds(mixerArea.removeFromLeft(190));
+        trackPanSlider.setBounds(mixerArea.removeFromLeft(150));
+        masterGainSlider.setBounds(mixerArea.removeFromLeft(150));
+        mixerArea.removeFromLeft(6);
         muteButton.setBounds(mixerArea.removeFromLeft(70));
         mixerArea.removeFromLeft(6);
         soloButton.setBounds(mixerArea.removeFromLeft(70));
@@ -589,17 +610,20 @@ private:
         const bool valid = selectedMixerTrack >= 0
             && static_cast<std::size_t>(selectedMixerTrack) < sourceTracks.size();
         trackGainSlider.setEnabled(valid);
+        trackPanSlider.setEnabled(valid);
         muteButton.setEnabled(valid);
         soloButton.setEnabled(valid);
         if (!valid)
         {
             trackGainSlider.setValue(1.0, juce::dontSendNotification);
+            trackPanSlider.setValue(0.0, juce::dontSendNotification);
             muteButton.setToggleState(false, juce::dontSendNotification);
             soloButton.setToggleState(false, juce::dontSendNotification);
             return;
         }
         const auto& track = sourceTracks[static_cast<std::size_t>(selectedMixerTrack)];
         trackGainSlider.setValue(track.gain, juce::dontSendNotification);
+        trackPanSlider.setValue(track.pan, juce::dontSendNotification);
         muteButton.setToggleState(track.muted, juce::dontSendNotification);
         soloButton.setToggleState(track.solo, juce::dontSendNotification);
     }
@@ -612,6 +636,17 @@ private:
         next[static_cast<std::size_t>(selectedMixerTrack)].gain = static_cast<float>(trackGainSlider.getValue());
         if (publishEditedTracks(std::move(next), true))
             statusLabel.setText("Track volume updated", juce::dontSendNotification);
+        refreshMixerControls();
+    }
+
+    void applySelectedTrackPan()
+    {
+        if (selectedMixerTrack < 0 || static_cast<std::size_t>(selectedMixerTrack) >= sourceTracks.size())
+            return;
+        auto next = sourceTracks;
+        next[static_cast<std::size_t>(selectedMixerTrack)].pan = static_cast<float>(trackPanSlider.getValue());
+        if (publishEditedTracks(std::move(next), true))
+            statusLabel.setText("Track pan updated", juce::dontSendNotification);
         refreshMixerControls();
     }
 
