@@ -79,6 +79,18 @@ int main()
     MultitrackMixer::render(0, std::span<const TrackAudioView>(&stereoTrack, 1), { left, right });
     expect(near(left[0], 0.25f) && near(right[0], -0.25f), "stereo source channels must remain separate");
 
+    auto leftRoutedTrack = trackA;
+    leftRoutedTrack.outputRouting = TrackOutputRouting::leftMaster;
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&leftRoutedTrack, 1), { left, right });
+    expect(near(left[0], 0.2f) && near(right[0], 0.0f),
+           "left output routing must send audio only to the left master channel");
+
+    auto rightRoutedTrack = trackA;
+    rightRoutedTrack.outputRouting = TrackOutputRouting::rightMaster;
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&rightRoutedTrack, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(right[0], 0.2f),
+           "right output routing must send audio only to the right master channel");
+
     const std::array<float, 4> fadeSource { 0.8f, 0.8f, 0.8f, 0.8f };
     const ClipAudioView fadedClip {
         fadeSource.data(), nullptr, fadeSource.size(), 0, 0, 4, 1.0f, 2, 2
