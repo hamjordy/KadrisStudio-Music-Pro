@@ -80,6 +80,23 @@ public:
         return true;
     }
 
+    // Remove an unused take and keep every later comp reference stable.
+    // A take currently used by a comp region cannot be removed.
+    [[nodiscard]] bool removeTake(std::size_t takeIndex)
+    {
+        if (takeIndex >= takes_.size())
+            return false;
+        if (std::any_of(regions_.begin(), regions_.end(),
+                        [takeIndex](const CompRegion& region) { return region.takeIndex == takeIndex; }))
+            return false;
+
+        takes_.erase(takes_.begin() + static_cast<std::ptrdiff_t>(takeIndex));
+        for (auto& region : regions_)
+            if (region.takeIndex > takeIndex)
+                --region.takeIndex;
+        return true;
+    }
+
     // Split a comp region at an interior timeline sample. The right-hand
     // region keeps the same take and advances its source offset by the split.
     // The operation is atomic: invalid boundaries leave the comp unchanged.
