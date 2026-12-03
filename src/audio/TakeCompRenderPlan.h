@@ -116,6 +116,28 @@ buildCompRenderClips(const TakeLaneSet& lanes,
     return true;
 }
 
+// Remove an unused take without invalidating comp selections. Model and render
+// state are staged together so a failed removal leaves the track untouched.
+[[nodiscard]] inline bool removeUnusedTake(OwnedAudioTrack& track, std::size_t takeIndex)
+{
+    if (takeIndex >= track.takes.size())
+        return false;
+
+    auto nextLanes = track.takeLanes;
+    auto nextTakes = track.takes;
+    if (!nextLanes.removeTake(takeIndex))
+        return false;
+    nextTakes.erase(nextTakes.begin() + static_cast<std::ptrdiff_t>(takeIndex));
+
+    const auto comp = buildCompRenderClips(nextLanes, nextTakes);
+    if (!comp)
+        return false;
+    track.takeLanes = std::move(nextLanes);
+    track.takes = std::move(nextTakes);
+    track.takeCompClips = *comp;
+    return true;
+}
+
 // Attach a newly recorded take to its original track and publish its initial
 // full-length comp region to the dedicated render layer. All model changes are
 // staged first so a rejected take leaves the track intact.
