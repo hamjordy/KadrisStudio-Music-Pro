@@ -82,11 +82,35 @@ int main()
     MultitrackMixer::render(12, editedPlan.tracks(), { renderedLeft, renderedRight });
     CHECK(renderedLeft[0] == 0.7f && renderedLeft[2] == 0.9f);
 
+    // Alternate recording passes are retained without replacing the active comp.
+    OwnedAudioClip thirdPass;
+    thirdPass.left = { 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f };
+    const auto thirdIndex = appendAlternateTake(track, std::move(thirdPass), "Take 003");
+    CHECK(thirdIndex && *thirdIndex == 2);
+    CHECK(track.takes.size() == 3);
+    CHECK(track.takeCompClips.front().leftSamples()[0] == 0.7f);
+
+    CHECK(selectRecordedTake(track, 12, 1, 4, 2));
+    CHECK(track.takeCompClips.size() == 1);
+    CHECK(track.takeCompClips.front().sourceOffset == 1);
+    CHECK(track.takeCompClips.front().length == 4);
+    MultitrackRenderPlan thirdPassPlan({ track });
+    CHECK(thirdPassPlan.isValid());
+    std::vector<float> thirdLeft(6), thirdRight(6);
+    MultitrackMixer::render(12, thirdPassPlan.tracks(), { thirdLeft, thirdRight });
+    CHECK(thirdLeft[0] == 0.3f && thirdLeft[3] == 0.6f);
+
+    // Invalid selection leaves both stored takes and audible comp unchanged.
+    CHECK(!selectRecordedTake(track, 12, 5, 4, 2));
+    CHECK(track.takes.size() == 3);
+    CHECK(track.takeCompClips.front().sourceOffset == 1);
+    CHECK(track.takeCompClips.front().length == 4);
+
     // Invalid recordings must not partially mutate the destination track.
     OwnedAudioClip emptyTake;
     CHECK(!appendRecordedTake(track, std::move(emptyTake), "Invalid", 18));
-    CHECK(track.takes.size() == 2);
-    CHECK(track.takeLanes.takes().size() == 2);
+    CHECK(track.takes.size() == 3);
+    CHECK(track.takeLanes.takes().size() == 3);
     CHECK(track.takeCompClips.size() == 1);
     return 0;
 }
