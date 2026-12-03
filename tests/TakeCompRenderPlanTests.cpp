@@ -1,10 +1,11 @@
 #include "audio/TakeCompRenderPlan.h"
 
 #include <cstdlib>
+#include <cstdio>
 #include <cstdint>
 #include <vector>
 
-#define CHECK(condition) do { if (!(condition)) std::abort(); } while (false)
+#define CHECK(condition) do { if (!(condition)) { std::fprintf(stderr, "CHECK failed at line %d: %s\\n", __LINE__, #condition); std::abort(); } } while (false)
 
 int main()
 {
