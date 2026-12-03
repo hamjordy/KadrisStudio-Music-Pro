@@ -106,6 +106,20 @@ int main()
     CHECK(track.takeCompClips.front().sourceOffset == 1);
     CHECK(track.takeCompClips.front().length == 4);
 
+    // Removing an unused take compacts indexes without changing the active audio.
+    CHECK(removeUnusedTake(track, 1));
+    CHECK(track.takes.size() == 2);
+    CHECK(track.takeLanes.takes().size() == 2);
+    CHECK(track.takeLanes.compRegions().front().takeIndex == 1);
+    CHECK(track.takeCompClips.front().leftSamples()[0] == 0.3f);
+    CHECK(!removeUnusedTake(track, 1)); // The active take is protected.
+    CHECK(!removeUnusedTake(track, 9)); // Out-of-range indexes are rejected.
+    MultitrackRenderPlan afterRemovalPlan({ track });
+    CHECK(afterRemovalPlan.isValid());
+    std::vector<float> afterRemovalLeft(6), afterRemovalRight(6);
+    MultitrackMixer::render(12, afterRemovalPlan.tracks(), { afterRemovalLeft, afterRemovalRight });
+    CHECK(afterRemovalLeft[0] == 0.3f && afterRemovalLeft[3] == 0.6f);
+
     // Invalid recordings must not partially mutate the destination track.
     OwnedAudioClip emptyTake;
     CHECK(!appendRecordedTake(track, std::move(emptyTake), "Invalid", 18));
