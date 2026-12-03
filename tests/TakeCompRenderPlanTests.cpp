@@ -112,7 +112,7 @@ int main()
     CHECK(track.takes.size() == 2);
     CHECK(track.takeLanes.takes().size() == 2);
     CHECK(track.takeLanes.compRegions().front().takeIndex == 1);
-    CHECK(track.takeCompClips.front().leftSamples()[0] == 0.3f);
+    CHECK(track.takeCompClips.front().leftSamples()[track.takeCompClips.front().sourceOffset] == 0.3f);
     CHECK(!removeUnusedTake(track, 1)); // The active take is protected.
     CHECK(!removeUnusedTake(track, 9)); // Out-of-range indexes are rejected.
     MultitrackRenderPlan afterRemovalPlan({ track });
@@ -127,6 +127,6 @@ int main()
     CHECK(track.takes.size() == 2);
     CHECK(track.takeLanes.takes().size() == 2);
     CHECK(track.takeCompClips.size() == 1);
-    CHECK(track.takeCompClips.front().leftSamples()[0] == 0.3f);
+    CHECK(track.takeCompClips.front().leftSamples()[track.takeCompClips.front().sourceOffset] == 0.3f);
     return 0;
 }
