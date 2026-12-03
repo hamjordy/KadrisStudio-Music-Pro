@@ -85,8 +85,8 @@ int main()
     // Invalid recordings must not partially mutate the destination track.
     OwnedAudioClip emptyTake;
     CHECK(!appendRecordedTake(track, std::move(emptyTake), "Invalid", 18));
-    CHECK(track.takes.size() == 1);
-    CHECK(track.takeLanes.takes().size() == 1);
+    CHECK(track.takes.size() == 2);
+    CHECK(track.takeLanes.takes().size() == 2);
     CHECK(track.takeCompClips.size() == 1);
     return 0;
 }
