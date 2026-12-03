@@ -50,6 +50,8 @@ struct OwnedAudioClip
 struct OwnedAudioTrack
 {
     std::vector<OwnedAudioClip> clips;
+    // Render-ready comp regions are kept separate from ordinary arrangement clips.
+    std::vector<OwnedAudioClip> takeCompClips;
     // Recorded takes remain available as source material for later comp editing.
     std::vector<OwnedAudioClip> takes;
     TakeLaneSet takeLanes;
@@ -132,10 +134,17 @@ public:
             }
 
             std::vector<ClipAudioView> clipViews;
-            clipViews.reserve(track.clips.size());
-
+            clipViews.reserve(track.clips.size() + track.takeCompClips.size());
+            std::vector<const OwnedAudioClip*> renderClips;
+            renderClips.reserve(track.clips.size() + track.takeCompClips.size());
             for (const auto& clip : track.clips)
+                renderClips.push_back(&clip);
+            for (const auto& clip : track.takeCompClips)
+                renderClips.push_back(&clip);
+
+            for (const auto* clipPointer : renderClips)
             {
+                const auto& clip = *clipPointer;
                 const auto& leftSamples = clip.leftSamples();
                 const auto& rightSamples = clip.rightSamples();
                 if (leftSamples.empty())

@@ -45,7 +45,7 @@ int main()
     shortTakes[1].left = { 1, 2, 3, 4, 5, 6, 7, 8 };
     CHECK(!buildCompRenderClips(lanes, shortTakes));
     // A recorded take is retained as source material and its comp region is
-    // immediately inserted into the real track clip list for audio rendering.
+    // immediately inserted into the dedicated render layer for audio rendering.
     OwnedAudioTrack track;
     OwnedAudioClip recorded;
     recorded.left = { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f };
@@ -54,20 +54,39 @@ int main()
     CHECK(track.takes.size() == 1);
     CHECK(track.takeLanes.takes().size() == 1);
     CHECK(track.takeLanes.compRegions().size() == 1);
-    CHECK(track.clips.size() == 1);
-    CHECK(track.clips.front().timelineStart == 12);
-    CHECK(track.clips.front().length == 6);
-    CHECK(track.clips.front().leftSamples()[3] == 0.4f);
+    CHECK(track.takeCompClips.size() == 1);
+    CHECK(track.takeCompClips.front().timelineStart == 12);
+    CHECK(track.takeCompClips.front().length == 6);
+    CHECK(track.takeCompClips.front().leftSamples()[3] == 0.4f);
 
     MultitrackRenderPlan plan({ track });
     CHECK(plan.isValid());
     CHECK(plan.trackCount() == 1);
+    CHECK(plan.tracks()[0].clips.size() == 1);
+    std::vector<float> renderedLeft(6), renderedRight(6);
+    MultitrackMixer::render(12, plan.tracks(), { renderedLeft, renderedRight });
+    CHECK(renderedLeft[0] == 0.1f && renderedLeft[3] == 0.4f);
+
+    // Replacing a take selection and rebuilding the comp layer changes the
+    // immutable render plan output while preserving ordinary arrangement clips.
+    OwnedAudioClip alternate;
+    alternate.left = { 0.7f, 0.8f, 0.9f, 0.6f, 0.5f, 0.4f };
+    alternate.length = 6;
+    track.takes.push_back(std::move(alternate));
+    CHECK(track.takeLanes.addTake("Take 002", 6) == 1);
+    CHECK(track.takeLanes.replaceCompRegion({ 12, 0, 6, 1 }));
+    CHECK(rebuildTakeCompRenderClips(track));
+    CHECK(track.takeCompClips.size() == 1);
+    MultitrackRenderPlan editedPlan({ track });
+    CHECK(editedPlan.isValid());
+    MultitrackMixer::render(12, editedPlan.tracks(), { renderedLeft, renderedRight });
+    CHECK(renderedLeft[0] == 0.7f && renderedLeft[2] == 0.9f);
 
     // Invalid recordings must not partially mutate the destination track.
     OwnedAudioClip emptyTake;
     CHECK(!appendRecordedTake(track, std::move(emptyTake), "Invalid", 18));
     CHECK(track.takes.size() == 1);
     CHECK(track.takeLanes.takes().size() == 1);
-    CHECK(track.clips.size() == 1);
+    CHECK(track.takeCompClips.size() == 1);
     return 0;
 }

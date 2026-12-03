@@ -57,9 +57,20 @@ buildCompRenderClips(const TakeLaneSet& lanes,
     return result;
 }
 
+// Rebuild the track's render-ready comp clips after any take-lane edit.
+// This only replaces the dedicated comp layer; ordinary arrangement clips remain intact.
+[[nodiscard]] inline bool rebuildTakeCompRenderClips(OwnedAudioTrack& track)
+{
+    const auto comp = buildCompRenderClips(track.takeLanes, track.takes);
+    if (!comp)
+        return false;
+    track.takeCompClips = *comp;
+    return true;
+}
+
 // Attach a newly recorded take to its original track and publish its initial
-// full-length comp region as an ordinary renderable arrangement clip. All
-// model changes are staged first so a rejected take leaves the track intact.
+// full-length comp region to the dedicated render layer. All model changes are
+// staged first so a rejected take leaves the track intact.
 [[nodiscard]] inline bool appendRecordedTake(OwnedAudioTrack& track,
                                              OwnedAudioClip take,
                                              std::string name,
@@ -84,9 +95,8 @@ buildCompRenderClips(const TakeLaneSet& lanes,
 
     track.takeLanes = std::move(nextLanes);
     track.takes = std::move(nextTakes);
-    // New recordings are attached at the track end, so the newly added region
-    // is the final (timeline-sorted) comp clip.
-    track.clips.push_back(comp->back());
+    // Publish the full comp layer, including the newly recorded take.
+    track.takeCompClips = *comp;
     return true;
 }
 } // namespace kadris::audio
