@@ -60,5 +60,24 @@ int main()
 
     CHECK(!lanes.replaceCompRegion({ 1, 0, 100, 0 }));
     CHECK(!lanes.replaceCompRegion({ 0, 47999, 2, 0 }));
+
+    // Split the switched region and preserve continuous source mapping.
+    CHECK(lanes.splitCompRegionAt(6000));
+    CHECK(lanes.compRegions().size() == 3);
+    CHECK(lanes.compRegions()[0].timelineStart == 0);
+    CHECK(lanes.compRegions()[0].length == 6000);
+    CHECK(lanes.compRegions()[1].timelineStart == 6000);
+    CHECK(lanes.compRegions()[1].sourceOffset == 12000);
+    CHECK(lanes.compRegions()[1].length == 6000);
+    CHECK(lanes.compRegions()[1].takeIndex == 1);
+    const auto beforeSplit = lanes.sourceAt(5999);
+    const auto afterSplit = lanes.sourceAt(6000);
+    CHECK(beforeSplit && beforeSplit->takeIndex == 1 && beforeSplit->sourceSample == 11999);
+    CHECK(afterSplit && afterSplit->takeIndex == 1 && afterSplit->sourceSample == 12000);
+    CHECK(!lanes.splitCompRegionAt(0));
+    CHECK(!lanes.splitCompRegionAt(6000));
+    CHECK(!lanes.splitCompRegionAt(12000));
+    CHECK(!lanes.splitCompRegionAt(99999));
+    CHECK(lanes.compRegions().size() == 3);
     return EXIT_SUCCESS;
 }

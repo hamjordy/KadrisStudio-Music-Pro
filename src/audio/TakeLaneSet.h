@@ -80,6 +80,39 @@ public:
         return true;
     }
 
+    // Split a comp region at an interior timeline sample. The right-hand
+    // region keeps the same take and advances its source offset by the split.
+    // The operation is atomic: invalid boundaries leave the comp unchanged.
+    [[nodiscard]] bool splitCompRegionAt(std::uint64_t timelineSample)
+    {
+        const auto position = std::upper_bound(regions_.begin(), regions_.end(), timelineSample,
+            [](std::uint64_t sample, const CompRegion& region)
+            {
+                return sample < region.timelineStart;
+            });
+        if (position == regions_.begin())
+            return false;
+
+        const auto index = static_cast<std::size_t>(std::distance(regions_.begin(), position) - 1);
+        const auto& original = regions_[index];
+        const auto offset = timelineSample - original.timelineStart;
+        if (offset == 0 || offset >= original.length)
+            return false;
+
+        auto updated = regions_;
+        auto& left = updated[index];
+        CompRegion right {
+            timelineSample,
+            original.sourceOffset + offset,
+            original.length - offset,
+            original.takeIndex
+        };
+        left.length = offset;
+        updated.insert(updated.begin() + static_cast<std::ptrdiff_t>(index + 1), right);
+        regions_.swap(updated);
+        return true;
+    }
+
     [[nodiscard]] bool removeCompRegion(std::uint64_t timelineStart) noexcept
     {
         const auto position = std::lower_bound(regions_.begin(), regions_.end(), timelineStart,
