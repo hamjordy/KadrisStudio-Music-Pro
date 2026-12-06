@@ -104,6 +104,14 @@ int main()
     expect(near(left[2], 0.8f) && near(left[3], 0.0f),
            "clip fade-out must ramp to silence at the final sample");
 
+    auto silentSoloTrack = trackB;
+    silentSoloTrack.solo = true;
+    silentSoloTrack.gain = 0.0f;
+    const std::array<TrackAudioView, 2> silentSoloMix { trackA, silentSoloTrack };
+    MultitrackMixer::render(0, silentSoloMix, { left, right });
+    expect(near(left[0], 0.2f),
+           "a zero-gain solo track must not suppress otherwise audible tracks");
+
     std::cout << "All MultitrackMixer tests passed.\n";
     return EXIT_SUCCESS;
 }
