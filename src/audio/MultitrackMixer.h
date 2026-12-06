@@ -60,9 +60,17 @@ public:
         std::fill(output.left.begin(), output.left.end(), 0.0f);
         std::fill(output.right.begin(), output.right.end(), 0.0f);
 
+        // A solo flag only suppresses other tracks when that track can
+        // actually contribute audio. A muted, silent, or invalid solo track
+        // must never make the entire session disappear.
         bool hasAudibleSolo = false;
         for (const auto& track : tracks)
-            hasAudibleSolo = hasAudibleSolo || (track.solo && !track.muted);
+        {
+            const auto canRender = !track.muted
+                && std::isfinite(track.gain) && track.gain > 0.0f
+                && std::isfinite(track.pan) && track.pan >= -1.0f && track.pan <= 1.0f;
+            hasAudibleSolo = hasAudibleSolo || (track.solo && canRender);
+        }
 
         for (std::size_t trackIndex = 0; trackIndex < tracks.size(); ++trackIndex)
         {
