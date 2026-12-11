@@ -101,6 +101,13 @@ if(BUILD_TESTING)
     target_compile_features(ClipEditingTests PRIVATE cxx_std_20)
     add_test(NAME ClipEditingTests COMMAND ClipEditingTests)
 
+    add_executable(SnapGridTests
+        tests/SnapGridTests.cpp
+    )
+    target_include_directories(SnapGridTests PRIVATE src)
+    target_compile_features(SnapGridTests PRIVATE cxx_std_20)
+    add_test(NAME SnapGridTests COMMAND SnapGridTests)
+
     add_executable(EditHistoryTests
         tests/EditHistoryTests.cpp
     )
