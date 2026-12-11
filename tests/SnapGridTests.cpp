@@ -10,7 +10,7 @@ void expect(bool condition, const char* message)
 {
     if (!condition)
     {
-        std::cerr << "FAILED: " << message << '\\n';
+        std::cerr << "FAILED: " << message << '\n';
         std::exit(EXIT_FAILURE);
     }
 }
@@ -32,6 +32,6 @@ int main()
     expect(snapSampleToGrid(max, 100) == max - (max % 100),
            "overflow near the integer limit must safely snap down");
 
-    std::cout << "All SnapGrid tests passed.\\n";
+    std::cout << "All SnapGrid tests passed.\n";
     return EXIT_SUCCESS;
 }
