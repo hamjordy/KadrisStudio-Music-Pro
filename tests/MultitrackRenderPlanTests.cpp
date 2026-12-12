@@ -227,6 +227,30 @@ int main()
     const MultitrackRenderPlan zeroLengthPlan(std::move(zeroLengthTracks));
     expect(!zeroLengthPlan.isValid(), "zero-length clips must be rejected");
 
+    OwnedAudioTrack excessiveFadeInTrack;
+    OwnedAudioClip excessiveFadeInClip;
+    excessiveFadeInClip.left = { 0.1f, 0.2f, 0.3f };
+    excessiveFadeInClip.length = 3;
+    excessiveFadeInClip.fadeInSamples = 4;
+    excessiveFadeInTrack.clips.push_back(std::move(excessiveFadeInClip));
+    std::vector<OwnedAudioTrack> excessiveFadeInTracks;
+    excessiveFadeInTracks.push_back(std::move(excessiveFadeInTrack));
+    const MultitrackRenderPlan excessiveFadeInPlan(std::move(excessiveFadeInTracks));
+    expect(!excessiveFadeInPlan.isValid(),
+           "fade-in longer than its clip must be rejected");
+
+    OwnedAudioTrack excessiveFadeOutTrack;
+    OwnedAudioClip excessiveFadeOutClip;
+    excessiveFadeOutClip.left = { 0.1f, 0.2f, 0.3f };
+    excessiveFadeOutClip.length = 3;
+    excessiveFadeOutClip.fadeOutSamples = 4;
+    excessiveFadeOutTrack.clips.push_back(std::move(excessiveFadeOutClip));
+    std::vector<OwnedAudioTrack> excessiveFadeOutTracks;
+    excessiveFadeOutTracks.push_back(std::move(excessiveFadeOutTrack));
+    const MultitrackRenderPlan excessiveFadeOutPlan(std::move(excessiveFadeOutTracks));
+    expect(!excessiveFadeOutPlan.isValid(),
+           "fade-out longer than its clip must be rejected");
+
     OwnedAudioTrack excessiveGainTrack;
     excessiveGainTrack.gain = 4.1f;
     std::vector<OwnedAudioTrack> excessiveGainTracks;
