@@ -38,6 +38,14 @@ int main()
     expect(near(left[5], 0.5f), "clip must stop at its declared length");
     expect(near(right[3], left[3]), "mono source must be copied to both output channels");
 
+    std::array<float, 6> longerLeft { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+    std::array<float, 4> shorterRight { 1.0f, 1.0f, 1.0f, 1.0f };
+    MultitrackMixer::render(0, std::span<const TrackAudioView> {},
+                            { longerLeft, shorterRight });
+    expect(near(longerLeft[0], 0.0f) && near(longerLeft[5], 0.0f)
+           && near(shorterRight[0], 0.0f) && near(shorterRight[3], 0.0f),
+           "render must clear complete output spans when channel lengths differ");
+
     const std::array<float, 4> a { 0.2f, 0.2f, 0.2f, 0.2f };
     const std::array<float, 4> b { 0.3f, 0.3f, 0.3f, 0.3f };
     const ClipAudioView clipA { a.data(), nullptr, a.size(), 0, 0, 4, 1.0f };
