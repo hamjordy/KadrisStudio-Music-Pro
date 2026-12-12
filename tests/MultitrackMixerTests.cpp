@@ -220,6 +220,7 @@ int main()
 
     meterBank.publish(0, 0.9f, 0.7f);
     meterBank.publish(1, 0.6f, 0.4f);
+    meterBank.clear(1);
     MultitrackMixer::render(0, soloMix, { left, right }, 1.0f, &meterBank);
     expect(near(meterBank.readAndResetLeft(0), 0.0f)
            && near(meterBank.readAndResetRight(0), 0.0f),
