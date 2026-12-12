@@ -15,6 +15,8 @@ class StereoRecordingFifo
     static_assert(Capacity > 0, "FIFO capacity must be positive");
     static_assert((Capacity & (Capacity - 1)) == 0,
                   "FIFO capacity must be a power of two");
+    static_assert(std::atomic<std::size_t>::is_always_lock_free,
+                  "Recording FIFO indices must be lock-free on real-time targets");
 
 public:
     struct Frame { float left; float right; };
