@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <type_traits>
 
 namespace kadris::audio
 {
@@ -12,6 +13,8 @@ class MultiChannelRecordingFifo
 {
     static_assert(Capacity > 0 && (Capacity & (Capacity - 1)) == 0);
     static_assert(MaximumChannels > 0);
+    static_assert(std::atomic<std::size_t>::is_always_lock_free,
+                  "Recording FIFO indices must be lock-free on real-time targets");
 
 public:
     struct Frame { std::array<float, MaximumChannels> samples {}; };
