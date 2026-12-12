@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 
 namespace
 {
@@ -216,6 +217,29 @@ int main()
     expect(near(meterBank.readAndResetLeft(0), 0.0f)
            && near(meterBank.readAndResetRight(0), 0.0f),
            "muting a track must clear its previous peak meter values");
+
+    meterBank.publish(0, 0.9f, 0.7f);
+    meterBank.publish(1, 0.6f, 0.4f);
+    MultitrackMixer::render(0, soloMix, { left, right }, 1.0f, &meterBank);
+    expect(near(meterBank.readAndResetLeft(0), 0.0f)
+           && near(meterBank.readAndResetRight(0), 0.0f),
+           "a non-solo track excluded by solo mode must clear stale peak values");
+    expect(near(meterBank.readAndResetLeft(1), 0.15f)
+           && near(meterBank.readAndResetRight(1), 0.15f),
+           "the active solo track must publish its current peak values");
+
+    meterBank.publish(2, 1.5f, -2.0f);
+    expect(near(meterBank.readAndResetLeft(2), 1.0f)
+           && near(meterBank.readAndResetRight(2), 1.0f),
+           "peak meter values must remain clamped to the normalized range");
+    meterBank.publish(2, std::nanf(""), std::numeric_limits<float>::infinity());
+    expect(near(meterBank.readAndResetLeft(2), 0.0f)
+           && near(meterBank.readAndResetRight(2), 0.0f),
+           "non-finite meter input must not create a peak");
+
+    expect(near(meterBank.readAndResetLeft(TrackPeakMeterBank::capacity), 0.0f)
+           && near(meterBank.readAndResetRight(TrackPeakMeterBank::capacity), 0.0f),
+           "out-of-range meter reads must safely return silence");
 
     std::cout << "All MultitrackMixer tests passed.\n";
     return EXIT_SUCCESS;
