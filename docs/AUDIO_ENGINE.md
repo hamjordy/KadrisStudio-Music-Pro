@@ -18,6 +18,7 @@ The audio callback must remain bounded and predictable:
 - no blocking mutexes;
 - no UI calls;
 - no unbounded container operations.
+- meter handoff atomics must be compile-time lock-free on supported targets; the build fails rather than silently permitting a potentially blocking float atomic implementation.
 
 The device layer will prepare processing resources before audio starts and communicate parameter changes through bounded real-time-safe mechanisms.
 
