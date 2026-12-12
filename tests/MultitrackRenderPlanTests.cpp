@@ -134,6 +134,27 @@ int main()
            && splitParts->second.sourceOffset == 2,
            "split segments must retain exact timeline and source ranges");
 
+    OwnedAudioClip splitWithFades;
+    splitWithFades.left = { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f };
+    splitWithFades.length = 6;
+    splitWithFades.fadeInSamples = 5;
+    splitWithFades.fadeOutSamples = 5;
+    auto fadedSplitParts = splitOwnedAudioClip(splitWithFades, 2);
+    expect(fadedSplitParts.has_value(), "clips with fades must remain splittable");
+    expect(fadedSplitParts->first.fadeInSamples == 2
+           && fadedSplitParts->first.fadeOutSamples == 0
+           && fadedSplitParts->second.fadeInSamples == 0
+           && fadedSplitParts->second.fadeOutSamples == 4,
+           "split fades must be clamped to their resulting segment lengths");
+    OwnedAudioTrack fadedSplitTrack;
+    fadedSplitTrack.clips.push_back(fadedSplitParts->first);
+    fadedSplitTrack.clips.push_back(fadedSplitParts->second);
+    std::vector<OwnedAudioTrack> fadedSplitTracks;
+    fadedSplitTracks.push_back(std::move(fadedSplitTrack));
+    const MultitrackRenderPlan fadedSplitPlan(std::move(fadedSplitTracks));
+    expect(fadedSplitPlan.isValid(),
+           "splitting a clip inside its fade regions must produce a valid render plan");
+
     OwnedAudioTrack splitTrack;
     splitTrack.clips.push_back(splitParts->first);
     splitTrack.clips.push_back(splitParts->second);
