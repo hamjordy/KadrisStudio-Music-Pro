@@ -8,6 +8,11 @@
 
 namespace kadris::audio
 {
+// The meter handoff runs inside the real-time audio callback. Refuse targets
+// where float atomics could fall back to an internal lock.
+static_assert(std::atomic<float>::is_always_lock_free,
+              "Track peak meters require lock-free float atomics");
+
 // Fixed-capacity, allocation-free handoff from the audio callback to the UI.
 // Track indices are stable for the lifetime of the active render plan.
 class TrackPeakMeterBank
