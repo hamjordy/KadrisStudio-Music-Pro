@@ -168,6 +168,11 @@ public:
                     validationError_ = "Audio clips must have a non-zero timeline length.";
                     return;
                 }
+                if (clip.fadeInSamples > clip.length || clip.fadeOutSamples > clip.length)
+                {
+                    validationError_ = "Clip fade lengths must not exceed the clip timeline length.";
+                    return;
+                }
                 if (clip.sourceOffset > sourceSamples
                     || clip.length > sourceSamples - clip.sourceOffset)
                 {
