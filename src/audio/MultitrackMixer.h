@@ -63,9 +63,43 @@ public:
         output.left = output.left.first(frameCount);
         output.right = output.right.first(frameCount);
 
-        // A solo flag only suppresses other tracks when that track can
-        // actually contribute audio. A muted, silent, or invalid solo track
-        // must never make the entire session disappear.
+        // A solo flag only suppresses other tracks when that track has
+        // at least one valid clip intersecting this render block. An empty,
+        // muted, silent-gain, or invalid solo track must not silence the mix.
+        const auto hasRenderableClip = [blockStart, frameCount](const TrackAudioView& track) noexcept
+        {
+            if (frameCount == 0)
+                return false;
+            for (const auto& clip : track.clips)
+            {
+                if (clip.left == nullptr || clip.length == 0
+                    || !std::isfinite(clip.gain) || clip.gain <= 0.0f || clip.gain > 4.0f
+                    || clip.fadeInSamples > clip.length || clip.fadeOutSamples > clip.length
+                    || clip.sourceOffset >= clip.sourceSamples
+                    || clip.sourceOffset > UINT64_MAX - clip.length)
+                    continue;
+
+                std::uint64_t clipOffset = 0;
+                if (clip.timelineStart < blockStart)
+                {
+                    clipOffset = blockStart - clip.timelineStart;
+                    if (clipOffset >= clip.length)
+                        continue;
+                }
+                else
+                {
+                    const auto blockOffset = clip.timelineStart - blockStart;
+                    if (blockOffset >= frameCount)
+                        continue;
+                }
+
+                if (clipOffset <= UINT64_MAX - clip.sourceOffset
+                    && clip.sourceOffset + clipOffset < clip.sourceSamples)
+                    return true;
+            }
+            return false;
+        };
+
         bool hasAudibleSolo = false;
         for (const auto& track : tracks)
         {
@@ -74,7 +108,8 @@ public:
                 && std::isfinite(track.pan) && track.pan >= -1.0f && track.pan <= 1.0f
                 && (track.outputRouting == TrackOutputRouting::stereoMaster
                     || track.outputRouting == TrackOutputRouting::leftMaster
-                    || track.outputRouting == TrackOutputRouting::rightMaster);
+                    || track.outputRouting == TrackOutputRouting::rightMaster)
+                && hasRenderableClip(track);
             hasAudibleSolo = hasAudibleSolo || (track.solo && canRender);
         }
 
