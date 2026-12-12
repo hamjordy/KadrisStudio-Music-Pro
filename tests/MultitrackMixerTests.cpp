@@ -142,6 +142,34 @@ int main()
     expect(near(left[0], 0.0f) && near(right[0], 0.0f),
            "out-of-range pan must be rejected without leaking audio");
 
+    auto invalidTrackGain = centerPan;
+    invalidTrackGain.gain = 4.1f;
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&invalidTrackGain, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(right[0], 0.0f),
+           "track gain above the supported range must be rejected");
+
+    auto invalidClipGain = panClip;
+    invalidClipGain.gain = 4.1f;
+    auto invalidClipGainTrack = centerPan;
+    invalidClipGainTrack.clips = std::span<const ClipAudioView>(&invalidClipGain, 1);
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&invalidClipGainTrack, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(right[0], 0.0f),
+           "clip gain above the supported range must be rejected");
+
+    auto invalidFade = panClip;
+    invalidFade.fadeInSamples = invalidFade.length + 1;
+    auto invalidFadeTrack = centerPan;
+    invalidFadeTrack.clips = std::span<const ClipAudioView>(&invalidFade, 1);
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&invalidFadeTrack, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(right[0], 0.0f),
+           "fade lengths beyond the clip must be rejected by the mixer");
+
+    auto invalidRouting = centerPan;
+    invalidRouting.outputRouting = static_cast<TrackOutputRouting>(255);
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&invalidRouting, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(right[0], 0.0f),
+           "unsupported output routing must not leak audio");
+
     std::cout << "All MultitrackMixer tests passed.\n";
     return EXIT_SUCCESS;
 }
