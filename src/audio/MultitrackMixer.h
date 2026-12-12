@@ -54,11 +54,14 @@ public:
                        float masterGain = 1.0f,
                        TrackPeakMeterBank* trackMeters = nullptr) noexcept
     {
+        // Clear both complete caller-provided buffers, including any unmatched
+        // tail when the channel spans have different lengths. Only the shared
+        // frame range can be rendered as stereo audio below.
+        std::fill(output.left.begin(), output.left.end(), 0.0f);
+        std::fill(output.right.begin(), output.right.end(), 0.0f);
         const auto frameCount = std::min(output.left.size(), output.right.size());
         output.left = output.left.first(frameCount);
         output.right = output.right.first(frameCount);
-        std::fill(output.left.begin(), output.left.end(), 0.0f);
-        std::fill(output.right.begin(), output.right.end(), 0.0f);
 
         // A solo flag only suppresses other tracks when that track can
         // actually contribute audio. A muted, silent, or invalid solo track
