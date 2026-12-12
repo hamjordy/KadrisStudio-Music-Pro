@@ -185,6 +185,22 @@ int main()
     expect(near(left[0], 0.0f) && near(right[0], 0.0f),
            "non-finite master gain must produce silence");
 
+    TrackPeakMeterBank meterBank;
+    meterBank.publish(0, 0.75f, 0.5f);
+    meterBank.clear(0);
+    expect(near(meterBank.readAndResetLeft(0), 0.0f)
+           && near(meterBank.readAndResetRight(0), 0.0f),
+           "clearing an inactive track must remove stale peak values");
+
+    meterBank.publish(0, 0.8f, 0.6f);
+    auto mutedMeterTrack = centerPan;
+    mutedMeterTrack.muted = true;
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&mutedMeterTrack, 1),
+                            { left, right }, 1.0f, &meterBank);
+    expect(near(meterBank.readAndResetLeft(0), 0.0f)
+           && near(meterBank.readAndResetRight(0), 0.0f),
+           "muting a track must clear its previous peak meter values");
+
     std::cout << "All MultitrackMixer tests passed.\n";
     return EXIT_SUCCESS;
 }
