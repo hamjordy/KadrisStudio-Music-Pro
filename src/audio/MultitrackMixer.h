@@ -84,7 +84,11 @@ public:
                 || (track.outputRouting != TrackOutputRouting::stereoMaster
                     && track.outputRouting != TrackOutputRouting::leftMaster
                     && track.outputRouting != TrackOutputRouting::rightMaster))
+            {
+                if (trackMeters != nullptr && trackIndex < TrackPeakMeterBank::capacity)
+                    trackMeters->clear(trackIndex);
                 continue;
+            }
 
             const auto leftPan = track.pan > 0.0f ? std::cos(track.pan * 1.57079632679f) : 1.0f;
             const auto rightPan = track.pan < 0.0f ? std::cos(-track.pan * 1.57079632679f) : 1.0f;
