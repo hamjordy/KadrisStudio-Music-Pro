@@ -120,6 +120,14 @@ int main()
     expect(near(left[0], 0.2f),
            "a zero-gain solo track must not suppress otherwise audible tracks");
 
+    auto emptySoloTrack = trackA;
+    emptySoloTrack.solo = true;
+    emptySoloTrack.clips = {};
+    const std::array<TrackAudioView, 2> emptySoloMix { trackA, emptySoloTrack };
+    MultitrackMixer::render(0, emptySoloMix, { left, right });
+    expect(near(left[0], 0.2f),
+           "a solo track without clips must not suppress otherwise audible tracks");
+
     const std::array<float, 2> panSource { 0.5f, 0.5f };
     const ClipAudioView panClip { panSource.data(), nullptr, panSource.size(), 0, 0, 2, 1.0f };
     auto centerPan = TrackAudioView { std::span<const ClipAudioView>(&panClip, 1), 1.0f, false, false };
