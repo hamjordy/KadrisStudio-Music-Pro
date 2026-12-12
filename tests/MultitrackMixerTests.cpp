@@ -112,6 +112,36 @@ int main()
     expect(near(left[0], 0.2f),
            "a zero-gain solo track must not suppress otherwise audible tracks");
 
+    const std::array<float, 2> panSource { 0.5f, 0.5f };
+    const ClipAudioView panClip { panSource.data(), nullptr, panSource.size(), 0, 0, 2, 1.0f };
+    auto centerPan = TrackAudioView { std::span<const ClipAudioView>(&panClip, 1), 1.0f, false, false };
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&centerPan, 1), { left, right });
+    expect(near(left[0], 0.5f) && near(right[0], 0.5f),
+           "center pan must preserve equal channel levels");
+
+    auto hardLeftPan = centerPan;
+    hardLeftPan.pan = -1.0f;
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&hardLeftPan, 1), { left, right });
+    expect(near(left[0], 0.5f) && near(right[0], 0.0f),
+           "hard-left pan must silence the right channel");
+
+    auto hardRightPan = centerPan;
+    hardRightPan.pan = 1.0f;
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&hardRightPan, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(right[0], 0.5f),
+           "hard-right pan must silence the left channel");
+
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&centerPan, 1),
+                            { left, right }, 0.25f);
+    expect(near(left[0], 0.125f) && near(right[0], 0.125f),
+           "master gain must scale both output channels");
+
+    auto invalidPan = centerPan;
+    invalidPan.pan = 2.0f;
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&invalidPan, 1), { left, right });
+    expect(near(left[0], 0.0f) && near(right[0], 0.0f),
+           "out-of-range pan must be rejected without leaking audio");
+
     std::cout << "All MultitrackMixer tests passed.\n";
     return EXIT_SUCCESS;
 }
