@@ -67,8 +67,11 @@ public:
         for (const auto& track : tracks)
         {
             const auto canRender = !track.muted
-                && std::isfinite(track.gain) && track.gain > 0.0f
-                && std::isfinite(track.pan) && track.pan >= -1.0f && track.pan <= 1.0f;
+                && std::isfinite(track.gain) && track.gain > 0.0f && track.gain <= 4.0f
+                && std::isfinite(track.pan) && track.pan >= -1.0f && track.pan <= 1.0f
+                && (track.outputRouting == TrackOutputRouting::stereoMaster
+                    || track.outputRouting == TrackOutputRouting::leftMaster
+                    || track.outputRouting == TrackOutputRouting::rightMaster);
             hasAudibleSolo = hasAudibleSolo || (track.solo && canRender);
         }
 
@@ -76,8 +79,11 @@ public:
         {
             const auto& track = tracks[trackIndex];
             if (track.muted || (hasAudibleSolo && !track.solo)
-                || !std::isfinite(track.gain) || track.gain == 0.0f
-                || !std::isfinite(track.pan) || track.pan < -1.0f || track.pan > 1.0f)
+                || !std::isfinite(track.gain) || track.gain <= 0.0f || track.gain > 4.0f
+                || !std::isfinite(track.pan) || track.pan < -1.0f || track.pan > 1.0f
+                || (track.outputRouting != TrackOutputRouting::stereoMaster
+                    && track.outputRouting != TrackOutputRouting::leftMaster
+                    && track.outputRouting != TrackOutputRouting::rightMaster))
                 continue;
 
             const auto leftPan = track.pan > 0.0f ? std::cos(track.pan * 1.57079632679f) : 1.0f;
@@ -97,7 +103,8 @@ public:
                 for (const auto& clip : track.clips)
                 {
                     if (clip.left == nullptr || clip.length == 0
-                        || !std::isfinite(clip.gain) || clip.gain == 0.0f
+                        || !std::isfinite(clip.gain) || clip.gain <= 0.0f || clip.gain > 4.0f
+                        || clip.fadeInSamples > clip.length || clip.fadeOutSamples > clip.length
                         || timelineSample < clip.timelineStart)
                         continue;
 
