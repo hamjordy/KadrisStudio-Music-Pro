@@ -170,6 +170,21 @@ int main()
     expect(near(left[0], 0.0f) && near(right[0], 0.0f),
            "unsupported output routing must not leak audio");
 
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&centerPan, 1),
+                            { left, right }, 8.0f);
+    expect(near(left[0], 1.0f) && near(right[0], 1.0f),
+           "master gain above the supported range must be safely limited to four");
+
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&centerPan, 1),
+                            { left, right }, -1.0f);
+    expect(near(left[0], 0.0f) && near(right[0], 0.0f),
+           "negative master gain must produce silence");
+
+    MultitrackMixer::render(0, std::span<const TrackAudioView>(&centerPan, 1),
+                            { left, right }, std::nanf(""));
+    expect(near(left[0], 0.0f) && near(right[0], 0.0f),
+           "non-finite master gain must produce silence");
+
     std::cout << "All MultitrackMixer tests passed.\n";
     return EXIT_SUCCESS;
 }
