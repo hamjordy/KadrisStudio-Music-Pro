@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <memory>
+#include <algorithm>
 #include <span>
 #include <string>
 #include <utility>
@@ -95,10 +96,12 @@ splitOwnedAudioClip(OwnedAudioClip& clip, std::uint64_t splitAtTimelineSample)
     clip.sourceOffset = regions->first.sourceOffset;
     clip.length = regions->first.length;
     clip.fadeOutSamples = 0;
+    clip.fadeInSamples = std::min(clip.fadeInSamples, clip.length);
     right.timelineStart = regions->second.timelineStart;
     right.sourceOffset = regions->second.sourceOffset;
     right.length = regions->second.length;
     right.fadeInSamples = 0;
+    right.fadeOutSamples = std::min(right.fadeOutSamples, right.length);
     return std::pair<OwnedAudioClip, OwnedAudioClip> { clip, std::move(right) };
 }
 
