@@ -23,6 +23,14 @@ public:
         publishPeak(right_[trackIndex], right);
     }
 
+    void clear(std::size_t trackIndex) noexcept
+    {
+        if (trackIndex >= capacity)
+            return;
+        left_[trackIndex].store(0.0f, std::memory_order_release);
+        right_[trackIndex].store(0.0f, std::memory_order_release);
+    }
+
     [[nodiscard]] float readAndResetLeft(std::size_t trackIndex) noexcept
     {
         return trackIndex < capacity
