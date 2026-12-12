@@ -125,3 +125,29 @@ Safety boundaries in this first implementation:
 
 CI verifies compilation and unit tests. Hardware playback still requires a
 manual test on a Windows machine with an audio device.
+
+
+## Audio input recording foundation (milestone 0.10)
+
+The application now captures enabled device inputs through a bounded, preallocated
+SPSC FIFO and writes WAV files on background worker threads. The audio callback
+does not allocate, lock, or perform file I/O. Both the single multi-channel
+recording path and per-track recording path use this separation.
+
+Per-track recording supports record-arm state, a unique enabled hardware input
+assignment for each armed track, one mono WAV take per armed track, and
+automatic attachment of completed takes to their source tracks. Input channels
+are compacted before assignments are resolved, so disabled hardware channels do
+not shift the user's selected compact input indices. Invalid or duplicate
+assignments reject recording before capture begins.
+
+The recording FIFO indices are now required to be compile-time lock-free on
+supported targets. A full FIFO rejects the incoming block rather than blocking
+the audio callback or partially writing it; dropped-frame counters expose this
+condition. The worker drains queued frames and closes the WAV file after the
+audio callback has been detached.
+
+Automated tests cover input compaction, assignment validation, armed-track bus
+construction, FIFO behavior, WAV writing, and worker lifecycle. Hardware input
+capture, long-duration stability, driver compatibility, and real-time load still
+require manual testing with physical audio interfaces.
